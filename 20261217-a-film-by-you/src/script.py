@@ -31,7 +31,7 @@ LINES = [
  ('d1', "All right. Colour is slippery. But light and dark, surely, are mine.", 0.9),
  ('d2', "Two squares. One dark, one light.", 1.6),
  ('d3', "Except they are exactly the same grey.", 1.0),
- ('d4', "I'll take everything else away.", 5.4),
+ ('d4', "I'll take everything else away.", 4.9),
  ('d4b', "And put it back.", 2.6),
  ('d5', "You know the truth now, and you still can't see it.", 2.4),
  # S4 pitch
@@ -49,17 +49,16 @@ LINES = [
  # S6 story
  ('g1', "Now. Just watch.", 27.2),
  ('g2', "Three shapes. Thirty pictures a second. You saw a bully. You saw someone stand in the way.", 0.9),
- ('g2b', "You saw... well. You know what you saw.", 1.4),
+ ('g2b', "And you saw the little one come home.", 1.4),
  ('g3', "None of it is on the screen.", 1.8),
  # blind spot
- ('m1', "And you don't only add things. One more. This one is a little rude.", 0.8),
- ('m2', "Cover your left eye. With your right eye, look at me.", 1.6),
- ('m3', "Only at me. Not at the little one.", 3.6),
- ('m4', "Somewhere along the way, it is going to vanish.", 3.4),
- ('m5', "It is still on your screen. There is a hole in your eye, and you have painted over it your whole life.", 2.6),
- ('m6', "Both eyes again.", 1.4),
+ ('m1', "And you don't only add things. You take them away.", 0.9),
+ ('m2', "Cover your left eye. Look at the white dot. Only the white dot.", 1.3),
+ ('m3', "The little one is going for a walk. Somewhere along the way, it will vanish.", 6.6),
+ ('m4', "When it goes, it is still on your screen. Your eye has a gap there, and you fill it in.", 5.6),
+ ('m6', "Both eyes again.", 3.4),
  # S8 last face (stare) and ending
- ('j1', "Look at the dot in the middle. One more time.", 1.4),
+ ('j1', "Now, look at the dot in the middle.", 1.6),
  ('h1', "All I ever sent you was light.", 2.3),
  ('h2', "Everything else, you made.", 2.0),
  ('h2b', "Keep looking.", 2.1),
@@ -67,8 +66,8 @@ LINES = [
  ('h4', "So thank you, for making this one.", 1.5),
  ('k1', "Now the screen is empty.", 0.5),
  ('k2', "That smile is all yours.", 1.3),
- ('k3', "Blink. It comes back.", 25.2),
+ ('k3', "Blink. It comes back.", 26.6),
  # PS
  ('i1', "Oh. One more thing. When we started, the background was this colour.", 2.0),
- ('i2', "You were looking right at it.", 6.0),
+ ('i2', "You were looking right at it.", 6.8),
 ]

@@ -135,12 +135,13 @@ def build():
         w = noise_hit(0.3, 300, 2500, 9)[::-1].copy()
         put(X, s0 + tl - 0.12, w, 0.25 if hit else 0.14)
         if hit:
-            put(X, s0 + tl + 0.19, thud(62), 0.8)
-            chord(M, s0 + tl + 0.19, (37, 44, 49), 1.6, 0.8, strum=0.004)
+            put(X, s0 + tl + 0.19, thud(62), 0.6); put(X, s0 + tl + 0.19, thud(150, 0.2), 0.35)
+            chord(M, s0 + tl + 0.19, (49, 56, 61), 1.6, 0.7, strum=0.004)
             for j, m in enumerate((72, 75, 79)[:3 if tl < 10 else 2]): put(M, s0 + tl + 0.75 + j * 0.4, pluck(m, 0.5, 0.3), pan=-0.3)
         else: put(X, s0 + tl + 0.12, noise_hit(0.03, 800, 2500, 150), 0.2)
     put(M, s0 + K['lunge2'] - 1.0, low(34, 2.0, 0.6))
-    put(M, s0 + K['loom0'], low(32, 3.3, 1.0)); put(M, s0 + K['loom0'] + 1.3, low(33, 2.0, 0.8)); put(M, s0 + K['loom0'] + 2.1, low(39, 1.1, 0.7))
+    put(M, s0 + K['loom0'], low(44, 3.3, 0.7)); put(M, s0 + K['loom0'] + 1.3, low(45, 2.0, 0.6)); put(M, s0 + K['loom0'] + 2.1, low(51, 1.1, 0.55))
+    for p_ in film.PULSE: put(X, s0 + p_, thud(110, 0.25), 0.5); put(X, s0 + p_, noise_hit(0.06, 300, 1500, 60), 0.2)
     tt = K['loom0'] + 0.1; iv = 0.55; kb = 0
     while tt < K['loom1']:
         put(X, s0 + tt, thud(52, 0.3), 0.32 + 0.05 * kb); put(X, s0 + tt + 0.13, thud(48, 0.25), 0.2 + 0.04 * kb); put(X, s0 + tt, thud(208, 0.12), 0.10 + 0.02 * kb)

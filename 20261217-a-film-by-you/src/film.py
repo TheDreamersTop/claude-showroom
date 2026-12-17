@@ -44,9 +44,9 @@ def text(c, s, x, y, fnt, rgb=(255, 255, 255), a=1.0, align='c', track=0.0):
 def stamp(c, t, t0, label, who='you', dur=3.0, y=968):
     a = bump(t, t0, t0 + dur, 0.5)
     if a <= 0: return
-    text(c, label.upper(), CX - 66, y, font(ROM, 46), a=a * 0.88, align='r', track=11)
+    text(c, label.upper(), CX - 70, y, font(ROM, 54), a=a * 0.9, align='r', track=12)
     for i in range(3): c.drawCircle(CX - 24 + i * 24, y - 13, 2.6, paint(a=a * 0.6))
-    text(c, who, CX + 66, y + 4, font(ITA, 72), a=a, align='l')
+    text(c, who, CX + 70, y + 5, font(ITA, 84), a=a, align='l')
 
 R0 = 22
 def speak_r(t, base=R0): return base * (1 + 0.5 * TL.env(t))
@@ -81,7 +81,7 @@ def _hl_steps():
 HL_U = _hl_steps()
 def hl_index(t):
     if t < HL_U[0] or t >= STACK0: return None
-    return int(np.searchsorted(HL_U, t, side='right') - 1) % 5 - 2
+    return int(np.searchsorted(HL_U, t, side='right') - 1) % 3 - 1
 def shown_tau(t):
     if t < SLOW0: return t - S0_MOVE
     if t < RESUME:
@@ -112,12 +112,12 @@ def s0(c, t):
         k = ramp(t, STRIP0, STRIP0 + 0.9)            # 0 full screen -> 1 strip
         st = ramp(t, STACK0, STACK0 + 0.7)           # frames stack to centre
         ex = ramp(t, STACK0 + 0.75, RESUME)          # expand back to full
-        fw = lerp(W, 368, k * (1 - ex)); fh = fw * 9 / 16
-        for j in (-2, 2, -1, 1, 0):
+        fw = lerp(W, 600, k * (1 - ex)); fh = fw * 9 / 16
+        for j in (-1, 1, 0):
             oa = 1.0 if j == 0 else k * (1 - st)
             if oa <= 0: continue
-            cx = CX + j * 378 * k * (1 - st)
-            tau = FREEZE_TAU + j * 0.13
+            cx = CX + j * 622 * k * (1 - st)
+            tau = FREEZE_TAU + j * 0.2
             if j == 0 and st >= 1: tau = FREEZE_TAU
             bx, by = ball(tau); s = fw / W
             x0, y0 = cx - fw / 2, CY - fh / 2
@@ -346,7 +346,7 @@ def s3(arr, c, t):
     if la > 0:
         f = font(ROM, 58)
         pa = b2s(SQA[0] + .5, SQA[1] + .5); pb_ = b2s(SQB[0] + .5, SQB[1] + .5) + tgt * sl
-        for p0, lx, ly, al in ((pa, 60, 300, 'l2'), (pb_, 1860 if sl < 0.01 else None, 1000, 'r2')):
+        for p0, lx, ly, al in ((pa, 105, 300, 'l2'), (pb_, 1815 if sl < 0.01 else None, 1000, 'r2')):
             if lx is None: continue
             a2 = la * (1 - ramp(sl, 0, 0.05)) if al == 'r2' else la
             wl_ = f.measureText('R 123  G 123  B 123') + 2 * 17
@@ -447,16 +447,20 @@ def _key(tau, keys):
 SK = dict(play=1.2, enter=5.4, hide=7.0, lunge1=9.0, lunge2=11.6, feint=13.3, lunge3=14.2, loom0=15.1, loom1=17.9, boo=18.5, turn=19.6,
           gone=21.1, peek=22.0, loop=24.3, nestle=26.0, rest=27.2)
 NEST = np.array([730.0, 570.0])
-RD0, RL0_, TRL = 22.0, 16.0, 110.0          # radii of the two dots, half-length of the triangle
-GR = 60.0                                   # how far in front of the little one the white dot stands guard
+RD0, RL0_, TRL = 30.0, 21.0, 135.0          # radii of the two dots, half-length of the triangle
+GR = 72.0                                   # how far in front of the little one the white dot stands guard
 CD = GR + RD0 + TRL - 6                     # triangle distance at which its tip meets the guard
-PULSE = (15.35, 16.15, 16.95)               # the bully pushes in three times
+PULSE = (15.42, 16.22, 17.02)               # the bully pushes in three times
+GIVE = 15.0                                 # how much ground the white one loses to each shove
+SHV = [GR - GIVE * (n + 1) + RD0 + TRL * s_ - 4 for n, s_ in enumerate((1.17, 1.34, 1.5))]
 # the triangle, in polar coordinates around the nest: (time, angle in degrees, distance)
 TRI_POLAR = [(0, -5, 1700), (5.0, -5, 1700), (5.4, -5, 950), (6.3, -5, 560), (7.9, -9, 430), (8.7, -9, 430), (8.87, -9, 468), (9.0, -9, CD), (9.25, -9, CD + 48),
-             (9.9, -14, 350), (10.95, -118, 300), (11.3, -118, 300), (11.47, -118, 336), (11.6, -118, CD), (11.85, -118, CD + 48), (12.5, -110, 305),
-             (13.3, -62, 300), (13.95, 44, 296), (14.07, 46, 326), (14.2, 46, CD + 4), (14.45, 46, CD + 50), (15.1, 30, 315),
-             (15.6, 26, 250), (15.9, 25, 250), (16.4, 16, 228), (16.7, 15, 228), (17.2, 7, 222), (18.5, 6, 222), (18.7, 6, 400), (19.6, 9, 410), (20.1, 6, 450), (21.1, 2, 1300)]
-TRI_SC = [(0, 1.0), (15.1, 1.0), (17.5, 1.5), (18.5, 1.5), (18.75, 0.85), (21.1, 0.85)]
+             (9.9, -14, 380), (10.95, -118, 330), (11.3, -118, 330), (11.47, -118, 366), (11.6, -118, CD), (11.85, -118, CD + 48), (12.5, -110, 335),
+             (13.3, -62, 330), (13.95, 44, 326), (14.07, 46, 356), (14.2, 46, CD + 4), (14.45, 46, CD + 50), (15.1, 30, 345),
+             # three separate shoves, each a little bigger, with a breath between; then stillness; then it is thrown back
+             (15.35, 27, 362), (15.6, 26, SHV[0]), (15.9, 25, SHV[0] + 20), (16.15, 20, SHV[0] + 30), (16.4, 16, SHV[1]), (16.7, 15, SHV[1] + 22), (16.95, 10, SHV[1] + 32),
+             (17.2, 7, SHV[2]), (18.5, 6, SHV[2]), (18.62, 6, SHV[2]), (19.1, 6, 400), (19.6, 9, 440), (20.1, 6, 480), (21.1, 2, 1400)]
+TRI_SC = [(0, 1.0), (15.35, 1.0), (15.6, 1.17), (16.15, 1.17), (16.4, 1.34), (16.95, 1.34), (17.2, 1.5), (18.62, 1.5), (19.1, 0.9), (21.1, 0.85)]
 IMPULSE = [(9.0, -1.6), (11.6, -1.6), (14.2, -1.7), (18.5, 1.3)]      # on the white dot, along nest -> triangle
 FLINCH = [(9.0, 1), (11.6, 1), (13.3, 0.5), (14.2, 1.2)]              # on the little one, away from the triangle
 def _unit(v):
@@ -480,7 +484,7 @@ def _sim():
         k7 = ss((tau - 4.6) / 0.8)                                    # they stop: something is coming
         dplay = lerp(dplay, NEST + (40.0, 3.0), k7); lplay = lerp(lplay, NEST + (125.0, -30.0), k7)
         fear = ss((tau - SK['enter'] - 0.9) / 0.4) * (1 - ss((tau - 19.2) / 1.5))
-        press = sum(ss((tau - p) / 0.25) for p in PULSE)
+        press = sum(ss((tau - p) / 0.16) for p in PULSE)
         if tau < SK['hide']:
             dt_, lt = dplay, lplay
             hopd = -11 * abs(math.sin(tau * math.pi * 2.3)) * (1 - k7) * ss((tau - 1.0) / 0.6)
@@ -489,45 +493,46 @@ def _sim():
                 hopd = hopl = -14 * math.sin((tau - SK['enter'] - 0.25) / 0.5 * math.pi)
         else:
             gk = ss((tau - SK['hide'] - 0.15) / 0.5)
-            rad = GR - 8 * press + 18 * ss((tau - SK['boo'] + 0.1) / 0.15)
+            rad = GR - GIVE * press + (3 * GIVE - 20) * ss((tau - SK['boo'] + 0.05) / 0.27)
             guard = NEST + rad * u
             if tau >= SK['turn'] + 0.5:
                 if dfin is None: dfin = guard.copy(); ufin = u.copy()
-                guard = dfin + ufin * -8.0 * ss((tau - SK['peek'] - 1.1) / 0.8)     # eases back toward the little one
+                guard = dfin
             dt_ = lerp(dplay, guard, gk)
             # the little one hides on the far side, peeks round between attacks, ducks back
             pk_ = 34 * (bump(tau, 9.85, 10.75, 0.3) - bump(tau, 12.5, 13.2, 0.25))
-            hide = NEST - (16 + 4 * press) * u + pk_ * perp
+            hide = NEST - (22 + 9 * press) * u + pk_ * perp
             kd = ss((tau - SK['hide']) / 0.35)
-            lt = lerp(lplay, hide, kd) + np.array([0.0, -48.0]) * math.sin(math.pi * kd)        # darts round, not through
+            lt = lerp(lplay, hide, kd) + np.array([0.0, -62.0]) * math.sin(math.pi * kd)        # darts round, not through
+            if dfin is not None: lt = lerp(lt, dfin - 5 * ufin, ss((tau - SK['gone'] - 0.1) / 0.5))      # tucks right in behind
             if dfin is not None and tau >= SK['peek']:
-                pf = np.array([-ufin[1], ufin[0]]); W_ = dfin + ufin * -8.0
-                Bh = dfin - 30 * ufin
-                p1 = Bh - 56 * pf + 22 * ufin; p2 = Bh + 78 * pf + 34 * ufin
+                pf = np.array([-ufin[1], ufin[0]]); W_ = dfin
+                Bh = W_ - 5 * ufin
+                p1 = W_ + 27 * ufin - 8 * pf; p2 = W_ + 92 * ufin + 14 * pf
                 tp = tau - SK['peek']
-                k1 = ss(tp / 0.25) * (1 - ss((tp - 0.65) / 0.12))                      # out, hold, snap back
-                k2 = ss((tp - 1.15) / 0.3)                                            # out the other side, and stay
+                k1 = ss(tp / 0.6) * (1 - ss((tp - 1.0) / 0.12))                        # a slow sliver, hold, snap back
+                k2 = ss((tp - 1.5) / 0.4)                                             # then right out, and stay
                 lt = Bh + (p1 - Bh) * k1 + (p2 - Bh) * k2
                 if tau >= SK['loop']:
                     rel = p2 - W_; a0 = math.atan2(rel[1], rel[0]); r0 = math.hypot(rel[0], rel[1])
                     aend = math.atan2(17, -19)
                     a1 = a0 + ((aend - a0) % (2 * math.pi)) - 4 * math.pi
                     x_ = clamp((tau - SK['loop']) / (SK['rest'] - SK['loop'])); kk = x_ * x_ * (3 - 2 * x_) * 0.5 + 0.5 * (1 - (1 - x_) ** 2)
-                    a = lerp(a0, a1, kk); r = lerp(lerp(r0, 66, ss((tau - SK['loop']) / 0.5)), RD0 + RL0_ - 3, ss((tau - SK['nestle']) / (SK['rest'] - SK['nestle'])))
+                    a = lerp(a0, a1, kk); r = lerp(lerp(r0, 84, ss((tau - SK['loop']) / 0.5)), RD0 + RL0_ - 3, ss((tau - SK['nestle']) / (SK['rest'] - SK['nestle'])))
                     a += 0.22 * math.sin((tau - SK['rest']) * 0.8) * ss((tau - SK['rest']) / 2)       # at rest it keeps fidgeting
                     lt = W_ + r * np.array([math.cos(a), math.sin(a)])
                     hopl = -12 * abs(math.sin((tau - SK['loop']) * math.pi * 3.2)) * (1 - ss((tau - SK['nestle'] + 0.4) / 0.6))
                     hopl += -7 * max(0.0, math.sin((tau - SK['rest']) * 2 * math.pi / 3.1)) ** 6 * ss((tau - SK['rest'] - 1) / 1)
         # ---- tremble: stops dead just before the white one has had enough
         still = 1 - ss((tau - SK['loom1']) / 0.15)
-        trd = ss((tau - 15.4) / 1.0) * 1.8 * still
+        trd = ss((tau - 15.4) / 1.0) * 1.8 * still + 4.0 * bump(tau, SK['boo'] - 0.4, SK['boo'] + 0.02, 0.1)
         trl = (ss((tau - SK['enter'] - 0.9) / 0.2) * 3.2 + ss((tau - 15.3) / 1.0) * 1.6) * still
         # ---- springs
         wd, zd = 17, 0.62
         wl, zl = (22, 0.55) if tau < SK['peek'] else (30, 0.78) if tau < SK['loop'] else (34, 0.8)
         for (imp_t, amt) in IMPULSE:
             if prev < imp_t <= tau: dv += u * 470 * amt
-        for (imp_t, amt) in FLINCH:
+        for (imp_t, amt) in FLINCH + [(p, 0.45) for p in PULSE]:
             if prev < imp_t <= tau: lv += -u * 330 * amt
         prev = tau
         dv += (wd * wd * (dt_ - d) - 2 * zd * wd * dv) * DT; d = d + dv * DT
@@ -536,20 +541,20 @@ def _sim():
         sway = rest * np.array([6 * math.sin(tau * 1.1), 2.5 * math.sin(tau * 0.7)]); breath = 1 + 0.07 * rest * math.sin((tau - SK['rest']) * 2 * math.pi / 3.4)
         jd = trd * np.array([math.sin(tau * 2 * math.pi * 11), math.sin(tau * 2 * math.pi * 13 + 1)])
         jl = trl * np.array([math.sin(tau * 2 * math.pi * 12 + 2), math.sin(tau * 2 * math.pi * 9.5)])
-        sw = ss((tau - SK['boo'] + 0.1) / 0.14)
-        swell = (0.5 * sw + 0.3 * bump(tau, SK['boo'] - 0.1, SK['boo'] + 0.45, 0.14)) * (1 - ss((tau - 20.1) / 1.6))
+        sw = ss((tau - SK['boo'] + 0.05) / 0.27)
+        swell = (0.5 * sw + 0.32 * bump(tau, SK['boo'] + 0.02, SK['boo'] + 0.62, 0.2)) * (1 - ss((tau - 20.1) / 1.6))
         rd = RD0 * (1 - 0.05 * press * (1 - sw) + swell) * breath
         rl = RL0_ * (1 - 0.22 * fear) * breath
         # squash along the line of attack: a hit rings, a push holds
         sq = 0.0
         for (imp_t, amt) in IMPULSE[:3]:
             if tau >= imp_t: sq += 0.30 * math.exp(-(tau - imp_t) / 0.09) * math.cos((tau - imp_t) * 34)
-        sq += 0.035 * press * (1 - sw) + sum(0.13 * bump(tau, p, p + 0.5, 0.12) for p in PULSE)
+        sq += 0.03 * press * (1 - sw) + sum(0.16 * bump(tau, p, p + 0.45, 0.1) for p in PULSE)
         sag = 6 * ss((tau - 20.8) / 1.0) * (1 - ss((tau - SK['peek'] - 1.1) / 0.8))
         D[i] = (*(d + jd + sway + (0, hopd + sag)), rd, sq, math.atan2(u[1], u[0])); L[i] = (*(l + jl + sway + (0, hopl)), rl)
         # ---- triangle heading: at the nest until it loses its nerve, then away
         to_n = math.atan2(NEST[1] - tr[1], NEST[0] - tr[0])
-        if tau < SK['boo'] + 0.2: want = to_n; rate = 14
+        if tau < SK['boo'] + 0.15: want = to_n; rate = 14
         elif tau < SK['turn']: want = to_n + 0.28 * math.sin((tau - SK['boo']) * 13); rate = 12
         else: want = -0.05; rate = 6
         dA = (want - ang + math.pi) % (2 * math.pi) - math.pi
@@ -560,15 +565,15 @@ SIM = _sim()
 def story(tau):
     i = int(clamp(tau, 0, 44.9) / DT)
     return SIM[0][i], SIM[1][i], SIM[2][i]
-CAM = 1.62; CAMC = (800.0, 545.0)
+CAM = 1.5; CAMC = (800.0, 545.0)
 YEL = (255, 214, 64); RED = (232, 62, 48)
 def draw_tri(c, x, y, ang, sc, a=1.0):
-    p = skia.Path(); Lh, Bh = TRL * sc, 60 * sc
+    p = skia.Path(); Lh, Bh = TRL * sc, 73 * sc
     p.moveTo(Lh, 0); p.lineTo(-Lh * 0.62, Bh); p.lineTo(-Lh * 0.62, -Bh); p.close()
     c.save(); c.translate(x, y); c.rotate(math.degrees(ang))
     c.drawPath(p, paint(RED, a, PathEffect=skia.CornerPathEffect.Make(6))); c.restore()
 # ---- the blind spot: right eye on the white dot, the little one drifts away to the right and falls into the hole
-BS0 = T['m1'] - 0.3; BSD0 = E['m3'] + 0.2; BSD1 = T['m6'] - 0.3
+BS0 = T['m1'] - 0.3; BSD0 = E['m3'] + 0.3; BSD1 = T['m6'] - 0.4
 BSF = (250.0, 500.0); BSY = 552.0
 S6_END = T['j1'] + 1.3
 def s6(c, t):
@@ -586,22 +591,25 @@ def s6(c, t):
     kb = ramp(t, BS0, BS0 + 1.8)
     glow_l = 1 - kb
     if kb > 0:
-        x_ = lerp(560.0, 1860.0, clamp((t - BSD0) / (BSD1 - BSD0)))
-        home = ramp(t, T['m6'] - 0.1, T['m6'] + 0.7)
-        ly_ = lerp(np.array([x_, BSY]), np.array([BSF[0] + 62, BSF[1] + 26]), home)
+        p_ = clamp((t - BSD0) / (BSD1 - BSD0)); f_ = 1 - abs(2 * p_ - 1)        # out and back
+        x_ = BSF[0] + 310.0 * math.exp(math.log(1630 / 310) * f_)                 # constant angular speed at any viewing distance
+        home = ramp(t, T['m6'] - 0.1, T['m6'] + 1.3)
+        ly_ = lerp(np.array([x_, BSF[1] + 0.094 * (x_ - BSF[0])]), np.array([BSF[0] + 62, BSF[1] + 26]), home)
         dp = lerp(dp, np.array(BSF), kb); lp = lerp(lp, ly_, kb)
-        dr = lerp(dr, speak_r(t), kb); lr = lerp(lr, 21.0, kb)
-        glow_l = max(glow_l, home)
-        kc = ramp(t, T['j1'] - 0.2, T['j1'] + 1.1)                  # to the centre, to become the last fixation dot
-        ctr = np.array([CX, FIXY]); off = lp - dp
-        dp = lerp(dp, ctr, kc); lp = dp + off; dr = lerp(dr, 6.0, kc)
-        la = 1 - ramp(t, T['j1'] + 0.1, T['j1'] + 0.8)
-    else: la = 1.0
+        dr = lerp(dr, R0 * (1 + 0.12 * TL.env(t)), kb); lr = lerp(lr, 21.0, kb)
+        glow_l = max(glow_l, home); glow_d = max(1 - kb, home)
+        kc = ramp(t, E['m6'] + 0.3, E['m6'] + 2.7)                  # both glide to the centre, the little one circling
+        ctr = np.array([CX, FIXY]); off = lp - dp; ar = 2 * math.pi * kc; ca_, sa_ = math.cos(ar), math.sin(ar)
+        off = np.array([off[0] * ca_ - off[1] * sa_, off[0] * sa_ + off[1] * ca_]) * (1 + 0.5 * math.sin(math.pi * kc))
+        dp = lerp(dp, ctr, kc); lp = dp + off - np.array([0.0, 26.0 * abs(math.sin(kc * math.pi * 4)) * (1 - kc)])
+        dr = lerp(dr, 6.0, ramp(t, T['j1'] + 0.2, T['j1'] + 1.2))          # and the white one becomes the last fixation dot
+        la = 1 - ramp(t, T['j1'] + 0.3, T['j1'] + 1.1)
+    else: la = 1.0; glow_d = 1.0
     dot(c, lp[0], lp[1], lr, rgb=YEL, a=la, glow=glow_l)
-    c.save(); c.translate(dp[0], dp[1]); c.rotate(math.degrees(D[4])); c.scale(1 - D[3], 1 + 0.6 * D[3]); dot(c, 0, 0, dr); c.restore()
+    c.save(); c.translate(dp[0], dp[1]); c.rotate(math.degrees(D[4])); c.scale(1 - D[3], 1 + 0.6 * D[3]); dot(c, 0, 0, dr, glow=glow_d); c.restore()
 
 # ---------------------------------------------------------------- S8 the last face: an afterimage on an empty screen
-LF0 = S6_END; SW2 = E['h4'] + 0.5; LF_FADE = E['k3'] + 4.6
+LF0 = S6_END; SW2 = E['h4'] + 0.5; LF_FADE = E['k3'] + 3.0
 WARM = np.array([255, 238, 176.0]); GREYT = np.array([214, 214, 214.0]); INK = (20, 30, 150)
 FIXY = CY + 12
 def field_col(t):
@@ -620,16 +628,16 @@ def s8(c, t):
         c.drawCircle(CX, FIXY, 14, paint((0, 0, 0), fa)); c.drawCircle(CX, FIXY, 6, paint())
 
 # ---------------------------------------------------------------- S7 title, credits, PS
-TI0 = E['k3'] + 5.6
+TI0 = E['k3'] + 4.0
 TITLE = 'a f\u0131lm by you'
 def title_geom():
     f = font(ITA, 190); w = f.measureText(TITLE); x0 = CX - w / 2 - 10; y = 600
     xi = x0 + f.measureText('a f'); wi = f.measureText('\u0131')
     # tittle sits above the dotless i, shifted right by the italic slant
     gi = f.textToGlyphs('i'); bi = f.getBounds(gi)[0]
-    return f, x0, y, (x0 + 280, y - 130), (x0 + w + 26, y - 9)
+    return f, x0, y, (x0 + 280, y - 130), (x0 + w + 14, y - 9)
 CRED = [('motion', 'you'), ('yellow', 'you'), ('colour', 'you'), ('shadow', 'you'), ('up', 'you'),
-        ('someone to care about', 'you'), ('the hole in your eye', 'hidden by you'), ('the smile on an empty screen', 'you'), ('light', 'your screen'), ('thirty stills a second', 'the film')]
+        ('someone to care about', 'you'), ('the gap in your eye', 'filled in by you'), ('the smile on an empty screen', 'you'), ('light', 'your screen'), ('thirty stills a second', 'the film')]
 TI_OUT = TI0 + 6.6; CR0 = TI0 + 7.8; CR_OUT = T['i1'] - 1.6
 PS_W = E['i1'] - 1.05; END0 = E['i2'] + 5.0
 def s7(c, t):
@@ -653,14 +661,14 @@ def s7(c, t):
     fa = font(ROM, 40); fb = font(ITA, 58)
     for i, (lab, who) in enumerate(CRED):
         a = ramp(t, CR0 + i * 0.42, CR0 + i * 0.42 + 0.6) * (1 - ramp(t, CR_OUT, CR_OUT + 0.9))
-        yy = 250 + i * 66
-        if i >= 8: yy += 26
-        text(c, lab.upper(), CX - 6, yy, fa, a=a * 0.85, align='r', track=8)
-        for j in range(3): c.drawCircle(CX + 30 + j * 20, yy - 10, 2.2, paint(a=a * 0.55))
-        text(c, who, CX + 106, yy + 3, fb, a=a, align='l')
+        yy = 236 + i * 64
+        if i >= 8: yy += 24
+        text(c, lab.upper(), CX + 114, yy, fa, a=a * 0.85, align='r', track=8)
+        for j in range(3): c.drawCircle(CX + 150 + j * 20, yy - 10, 2.2, paint(a=a * 0.55))
+        text(c, who, CX + 226, yy + 3, fb, a=a, align='l')
     a = ramp(t, CR0 + 4.4, CR0 + 5.2) * (1 - ramp(t, CR_OUT, CR_OUT + 0.9))
-    text(c, 'photograph   Red tulips under blue sky, Aaron Burden (CC0)   ·   voice   Kokoro TTS', CX, 982, font(ROM, 38), a=a * 0.75, track=1)
-    text(c, 'everything else   code, written by Claude', CX, 1036, font(ROM, 38), a=a * 0.75, track=1)
+    text(c, 'photograph   Red tulips under blue sky, Aaron Burden (CC0)   ·   voice   Kokoro TTS', CX, 978, font(ROM, 44), a=a * 0.8, track=1)
+    text(c, 'everything else   code, written by Claude', CX, 1040, font(ROM, 44), a=a * 0.8, track=1)
 
 SCENES = [(S0_END, 's0'), (S1_END, 's1'), (S2_END, 's2'), (S3_END, 's3'), (S4_END, 's4'), (S5_END, 's5'), (S6_END, 's6'), (TI0, 's8'), (1e9, 's7')]
 def frame(t):
