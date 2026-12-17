@@ -50,9 +50,9 @@ def thud(f0=70, dur=0.35):
     return (s * np.minimum(1, (dur - t) / 0.005)).astype(np.float32)
 def low(m, dur, vel=1.0):
     f = mtof(m); n = int(dur * SR); t = np.arange(n) / SR
-    s = sum(np.sin(2 * np.pi * f * h * t + h) / h ** 0.8 for h in range(1, 9))
+    s = sum(np.sin(2 * np.pi * f * h * t + h) / h ** 0.5 for h in range(1, 11))
     s *= np.minimum(1, t / 0.4) * np.minimum(1, (dur - t) / 0.6) * (1 + 0.25 * np.sin(2 * np.pi * 5.5 * t))
-    return (s * vel * 0.07).astype(np.float32)
+    return (s * vel * 0.05).astype(np.float32)
 
 def glissando():
     """Octave-spaced partials rising one octave every GL_P seconds under a fixed bell-shaped loudness curve: the spectrum repeats exactly."""
@@ -106,7 +106,7 @@ def build():
     for i, th in enumerate(film.HL_U):
         if th < film.STACK0: put(X, th, noise_hit(0.04, 1800, 7000, 110), 0.15, pan=((i % 5) - 2) * 0.35)
     # --- S1 colour notes
-    for k_, m in (('b1r', 64), ('b1g', 67), ('b1b', 71)): put(M, T[k_] + 0.02, keys(m, 1.6, 0.7))
+    for k_, m in (('b1r', 64), ('b1g', 67), ('b1b', 71)): put(M, T[k_] + 0.02, keys(m, 1.6, 0.4))
     put(M, T['b2'] + 0.9, keys(76, 2.4, 0.4)); put(M, T['b2'] + 0.92, keys(72, 2.4, 0.3))
     # --- stamps: a soft two-note tag
     for t0 in stamps + [E['i2'] + 0.3]:
@@ -116,7 +116,7 @@ def build():
     # --- S3: one quiet tone when the squares touch
     chord(M, film.SL0 + 0.95, (55, 62), 2.8, 0.42)
     # --- S5 face
-    put(M, T['f2'] + 0.05, keys(76, 1.2, 0.6), pan=-0.3); put(M, T['f2'] + 0.3, keys(76, 1.2, 0.6), pan=0.3)
+    put(M, T['f2'] + 0.05, keys(76, 1.2, 0.35), pan=-0.3); put(M, T['f2'] + 0.3, keys(76, 1.2, 0.35), pan=0.3)
     put(M, T['f3'] + 0.2, keys(72, 1.6, 0.6))
     chord(M, E['f4'] + 0.2, (60, 64, 67, 72, 76), 3.6, 0.3)
     for i, m in enumerate((79, 84, 79, 84, 88)): put(M, E['f5'] + 0.15 + i * 0.15, pluck(m, 0.4, 0.6))
@@ -143,7 +143,7 @@ def build():
     put(M, s0 + K['loom0'], low(32, 3.3, 1.0)); put(M, s0 + K['loom0'] + 1.3, low(33, 2.0, 0.8)); put(M, s0 + K['loom0'] + 2.1, low(39, 1.1, 0.7))
     tt = K['loom0'] + 0.1; iv = 0.55; kb = 0
     while tt < K['loom1']:
-        put(X, s0 + tt, thud(52, 0.3), 0.32 + 0.05 * kb); put(X, s0 + tt + 0.13, thud(48, 0.25), 0.2 + 0.04 * kb)
+        put(X, s0 + tt, thud(52, 0.3), 0.32 + 0.05 * kb); put(X, s0 + tt + 0.13, thud(48, 0.25), 0.2 + 0.04 * kb); put(X, s0 + tt, thud(208, 0.12), 0.10 + 0.02 * kb)
         tt += iv; iv = max(0.24, iv * 0.86); kb += 1
     chord(M, s0 + K['boo'], (72, 76, 79, 84), 1.8, 0.7, strum=0.004); put(X, s0 + K['boo'], thud(90, 0.2), 0.45)
     for i, m in enumerate((58, 56, 53, 51, 48)): put(M, s0 + K['turn'] + 0.1 + i * 0.28, keys(m, 1.0, 0.5 - 0.07 * i))
@@ -155,6 +155,11 @@ def build():
     chord(M, s0 + K['rest'] + 0.6, (53, 60, 64, 69, 76), 6.0, 0.45, strum=0.05)
     chord(M, s0 + K['rest'] + 5.2, (48, 55, 64, 67), 6.5, 0.32, strum=0.05)
     chord(M, s0 + K['rest'] + 10.2, (45, 52, 60, 64), 5.0, 0.28, strum=0.05)
+    # --- blind spot: almost nothing, so the eye stays put; one small sound when the little one comes home
+    chord(M, T['m2'] - 0.3, (50, 57, 65, 69), 6.0, 0.26, strum=0.05)
+    for i in range(9): put(M, film.BSD0 + i * (film.BSD1 - film.BSD0) / 9, pluck(86 - (i % 3) * 5, 0.5, 0.16), pan=-0.5 + i * 0.12)
+    chord(M, film.BSD0 + 8.5, (46, 53, 62, 65), 7.0, 0.22, strum=0.05)
+    for i, m in enumerate((79, 84, 88)): put(M, T['m6'] + 0.25 + i * 0.12, pluck(m, 0.5, 0.4), pan=-0.4)
     # --- last face: slow chords under the confession, held on the dominant, then one high note on the empty screen
     prog = [(48, 55, 64, 67), (45, 52, 60, 64), (41, 53, 60, 69), (43, 55, 62, 71)]
     tt = T['h1'] - 0.3; i = 0
@@ -166,12 +171,12 @@ def build():
     chord(M, t1, (36, 48, 55, 64, 67, 74, 79), 9.5, 0.42, strum=0.045)
     for i, m in enumerate((84, 88, 91, 96)): put(M, t1 + 0.6 + i * 0.16, pluck(m, 0.6, 0.4), pan=0.5 - 0.3 * i)
     chord(M, t1 + 4.2, (48, 55, 64, 72), 5.0, 0.26, strum=0.05)
-    tune = [76, 79, 84, 83, 79, 76, 74, 72, 76]
+    tune = [76, 79, 84, 83, 79, 76, 77, 74, 72, 76]
     for i, _ in enumerate(film.CRED):
         tc = film.CR0 + i * 0.42
         put(M, tc, pluck(tune[i], 0.6, 0.5)); put(M, tc, keys(tune[i] - 12, 1.4, 0.25))
     chord(M, film.CR0, prog[0], 3.2, 0.3); chord(M, film.CR0 + 2.9, prog[1], 2.6, 0.3); chord(M, film.CR0 + 5.4, (41, 53, 60, 65, 69), 5.0, 0.3)
-    put(M, film.PS_W, keys(66, 1.6, 0.5)); put(M, film.PS_W + 0.01, keys(72, 1.6, 0.4))
+    put(M, film.PS_W, keys(66, 1.6, 0.3)); put(M, film.PS_W + 0.01, keys(72, 1.6, 0.25))
     chord(M, E['i2'] + 0.9, (36, 48, 55, 64, 72, 76), 7.5, 0.5, strum=0.05)
     M = reverb(M, rt=1.9, wet=0.34); X = reverb(X, rt=0.6, wet=0.12)
     # faint room tone so the track is never digital black

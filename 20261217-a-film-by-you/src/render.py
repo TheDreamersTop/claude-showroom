@@ -3,10 +3,11 @@ for v in ('OMP_NUM_THREADS', 'OPENBLAS_NUM_THREADS', 'MKL_NUM_THREADS'): os.envi
 import sys, subprocess, numpy as np, multiprocessing as mp, time
 import cv2; cv2.setNumThreads(1)
 import film, timeline as TL
+assert abs(len(np.load(os.path.join(film.HERE, '..', 'audio', 'vo', 'env.npy'))) - TL.NF) < 45, 'stale env.npy: run timeline.py'
 def chunk(args):
     i, f0, f1, out, step = args
     p = subprocess.Popen(['ffmpeg', '-v', 'error', '-y', '-f', 'rawvideo', '-pix_fmt', 'rgb24', '-s', '1920x1080', '-r', str(30 / step), '-i', '-',
-        '-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p', '-c:v', 'libx264', '-threads', '2', '-preset', 'medium', '-crf', os.environ.get('CRF', '16'), '-g', '240', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv', '-f', 'h264', out], stdin=subprocess.PIPE)
+        '-vf', 'scale=out_color_matrix=bt709:out_range=tv:flags=accurate_rnd+full_chroma_int,format=yuv420p', '-c:v', 'libx264', '-threads', '2', '-preset', 'medium', '-crf', os.environ.get('CRF', '16'), '-g', '240', '-bf', '0', '-color_primaries', 'bt709', '-color_trc', 'bt709', '-colorspace', 'bt709', '-color_range', 'tv', '-f', 'h264', out], stdin=subprocess.PIPE)
     for f in range(f0, f1, step): p.stdin.write(np.ascontiguousarray(film.frame(f / 30)).tobytes())
     p.stdin.close(); p.wait(); return out
 if __name__ == '__main__':

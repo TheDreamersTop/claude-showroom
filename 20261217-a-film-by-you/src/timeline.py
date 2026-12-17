@@ -4,7 +4,7 @@ import script
 HERE = os.path.dirname(os.path.abspath(__file__))
 VO = os.path.join(HERE, '..', 'audio', 'vo')
 FPS = 30
-LEAD = 3.8
+LEAD = 4.7
 T, E = {}, {}
 t = LEAD
 for key, text, pause in script.LINES:
