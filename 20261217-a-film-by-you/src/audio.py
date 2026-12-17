@@ -140,7 +140,7 @@ def build():
             for j, m in enumerate((72, 75, 79)[:3 if tl < 10 else 2]): put(M, s0 + tl + 0.75 + j * 0.4, pluck(m, 0.5, 0.3), pan=-0.3)
         else: put(X, s0 + tl + 0.12, noise_hit(0.03, 800, 2500, 150), 0.2)
     put(M, s0 + K['lunge2'] - 1.0, low(34, 2.0, 0.6))
-    put(M, s0 + K['loom0'], low(44, 3.3, 0.7)); put(M, s0 + K['loom0'] + 1.3, low(45, 2.0, 0.6)); put(M, s0 + K['loom0'] + 2.1, low(51, 1.1, 0.55))
+    put(M, s0 + K['loom0'], low(44, 3.3, 0.5)); put(M, s0 + K['loom0'] + 1.3, low(45, 2.0, 0.42)); put(M, s0 + K['loom0'] + 2.1, low(51, 1.1, 0.4))
     for p_ in film.PULSE: put(X, s0 + p_, thud(110, 0.25), 0.5); put(X, s0 + p_, noise_hit(0.06, 300, 1500, 60), 0.2)
     tt = K['loom0'] + 0.1; iv = 0.55; kb = 0
     while tt < K['loom1']:
@@ -148,7 +148,8 @@ def build():
         tt += iv; iv = max(0.24, iv * 0.86); kb += 1
     chord(M, s0 + K['boo'], (72, 76, 79, 84), 1.8, 0.7, strum=0.004); put(X, s0 + K['boo'], thud(90, 0.2), 0.45)
     for i, m in enumerate((58, 56, 53, 51, 48)): put(M, s0 + K['turn'] + 0.1 + i * 0.28, keys(m, 1.0, 0.5 - 0.07 * i))
-    put(M, s0 + K['peek'] + 0.1, pluck(79, 0.5, 0.35)); put(M, s0 + K['peek'] + 0.5, pluck(84, 0.5, 0.35))
+    put(M, s0 + K['peek'] + 0.2, pluck(79, 0.5, 0.35)); put(M, s0 + K['peek'] + 1.05, pluck(74, 0.3, 0.3)); put(M, s0 + K['peek'] + 1.6, pluck(84, 0.5, 0.4)); put(M, s0 + K['peek'] + 1.75, pluck(88, 0.5, 0.35))
+    for i, m in enumerate((91, 86, 84)): put(M, s0 + 0.08 + i * 0.09, pluck(m, 0.35, 0.3), pan=0.5 - 0.3 * i)
     i = 0; tau = K['loop']
     while tau < K['nestle'] - 0.1:
         put(M, s0 + tau, pluck(pat[i % len(pat)] + 12, 0.45, 0.6), pan=0.4 * math.sin(i)); i += 1; tau += 0.2105

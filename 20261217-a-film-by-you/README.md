@@ -10,7 +10,7 @@ Full screen. Sound on. When it asks you to look at a dot, do it.
 
 ## What it is
 
-A 4.5 minute short narrated by the film itself. No image or video model was used. Every frame is drawn by a Python
+A 5 minute short narrated by the film itself. No image or video model was used. Every frame is drawn by a Python
 program (`src/film.py`), and the soundtrack is synthesised by `src/audio.py` from the same cue sheet. The voice is
 Kokoro text to speech. The one photograph is "Red tulips under blue sky" by Aaron Burden (CC0, Wikimedia Commons).
 
