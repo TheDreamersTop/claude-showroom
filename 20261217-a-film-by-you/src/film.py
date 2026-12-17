@@ -126,7 +126,7 @@ def s0(c, t):
             c.drawRoundRect(skia.Rect.MakeXYWH(x0, y0, fw, fh), 6, 6, paint(tuple(bg(t) * 1.0), oa))
             c.drawRoundRect(skia.Rect.MakeXYWH(x0, y0, fw, fh), 6, 6,
                             paint(a=(1.0 if (hl == j) else 0.75 * hl_a) * oa * fa, Style=skia.Paint.kStroke_Style, StrokeWidth=4 if hl == j else 2.5))
-            dot(c, x0 + bx * s, y0 + by * s, max(R0 * s, 10), a=oa * hl_a, glow=s)
+            dot(c, x0 + bx * s, y0 + by * s, max(R0 * s, 15), a=oa * hl_a, glow=s)
 
 # ---------------------------------------------------------------- S1 yellow
 ZC = (CX + 176, CY - 176)        # zoom target (near the disc edge)
@@ -359,7 +359,7 @@ def s3(arr, c, t):
 
 # ---------------------------------------------------------------- S4 pitch
 GL_P = 24.0; GL_K = 8                    # seconds per octave, octaves spanned
-S4_IN = T['e1'] + 0.6; S4_OUT = E['e4'] + 1.0; S4_END = T['f1'] - 0.1
+S4_IN = T['e1'] + 1.3; S4_OUT = E['e4'] + 1.0; S4_END = T['f1'] - 0.1
 STEP = np.array([104.0, -60.0]); STEP_T = 0.8        # one stair per second (half a semitone of the glissando)
 def s4(c, t):
     vis = ramp(t, S4_IN, S4_IN + 1.6) * (1 - ramp(t, S4_OUT, S4_OUT + 1.4))
@@ -451,12 +451,12 @@ RD0, RL0_, TRL = 30.0, 21.0, 135.0          # radii of the two dots, half-length
 GR = 72.0                                   # how far in front of the little one the white dot stands guard
 CD = GR + RD0 + TRL - 6                     # triangle distance at which its tip meets the guard
 PULSE = (15.42, 16.22, 17.02)               # the bully pushes in three times
-GIVE = 15.0                                 # how much ground the white one loses to each shove
+GIVE = 23.0                                 # how much ground the white one loses to each shove
 SHV = [GR - GIVE * (n + 1) + RD0 + TRL * s_ - 4 for n, s_ in enumerate((1.17, 1.34, 1.5))]
 # the triangle, in polar coordinates around the nest: (time, angle in degrees, distance)
 TRI_POLAR = [(0, -5, 1700), (5.0, -5, 1700), (5.4, -5, 950), (6.3, -5, 560), (7.9, -9, 430), (8.7, -9, 430), (8.87, -9, 468), (9.0, -9, CD), (9.25, -9, CD + 48),
-             (9.9, -14, 380), (10.95, -118, 330), (11.3, -118, 330), (11.47, -118, 366), (11.6, -118, CD), (11.85, -118, CD + 48), (12.5, -110, 335),
-             (13.3, -62, 330), (13.95, 44, 326), (14.07, 46, 356), (14.2, 46, CD + 4), (14.45, 46, CD + 50), (15.1, 30, 345),
+             (9.9, -14, 340), (10.42, -82, 262), (10.95, -150, 330), (11.3, -150, 330), (11.47, -150, 366), (11.6, -150, CD), (11.85, -150, CD + 48), (12.5, -142, 330),
+             (13.3, -96, 275), (13.95, 38, 320), (14.07, 40, 350), (14.2, 40, CD + 4), (14.45, 40, CD + 50), (15.1, 28, 345),
              # three separate shoves, each a little bigger, with a breath between; then stillness; then it is thrown back
              (15.35, 27, 362), (15.6, 26, SHV[0]), (15.9, 25, SHV[0] + 20), (16.15, 20, SHV[0] + 30), (16.4, 16, SHV[1]), (16.7, 15, SHV[1] + 22), (16.95, 10, SHV[1] + 32),
              (17.2, 7, SHV[2]), (18.5, 6, SHV[2]), (18.6, 6, SHV[2]), (18.64, 6, SHV[2] + 62), (19.1, 6, 400), (19.6, 9, 440), (20.1, 6, 480), (21.1, 2, 1400)]
@@ -526,7 +526,7 @@ def _sim():
         # ---- tremble: stops dead just before the white one has had enough
         still = 1 - ss((tau - SK['loom1']) / 0.15)
         trd = ss((tau - 15.4) / 1.0) * 1.8 * still + 4.0 * bump(tau, SK['boo'] - 0.4, SK['boo'] + 0.02, 0.1)
-        trl = (ss((tau - SK['enter'] - 0.9) / 0.2) * 3.2 + ss((tau - 15.3) / 1.0) * 1.6) * still
+        trl = (ss((tau - SK['enter'] - 0.9) / 0.2) * 3.2 + ss((tau - 15.3) / 1.0) * 1.6) * (0.45 + 0.55 * still) * (1 - ss((tau - SK['boo']) / 0.3))
         # ---- springs
         wd, zd = 17, 0.62
         wl, zl = (22, 0.55) if tau < SK['peek'] else (30, 0.78) if tau < SK['loop'] else (34, 0.8)
@@ -567,7 +567,7 @@ SIM = _sim()
 def story(tau):
     i = int(clamp(tau, 0, 44.9) / DT)
     return SIM[0][i], SIM[1][i], SIM[2][i]
-CAM = 1.5; CAMC = (800.0, 545.0)
+CAM = 1.5; CAMC = (800.0, 522.0)
 YEL = (255, 214, 64); RED = (232, 62, 48)
 def draw_tri(c, x, y, ang, sc, a=1.0):
     p = skia.Path(); Lh, Bh = TRL * sc, 73 * sc
@@ -611,7 +611,7 @@ def s6(c, t):
     if 0 < tau < 0.95:                                               # a short trail while it runs in
         for g_, ga in ((0.05, 0.4), (0.1, 0.2), (0.15, 0.1)):
             Lg = story(max(tau - g_, 0))[1]; pg = scr(Lg); dot(c, pg[0], pg[1], lr, rgb=YEL, a=ga * (1 - tau / 0.95), glow=0)
-    dot(c, lp[0], lp[1], lr, rgb=YEL, a=la, glow=glow_l)
+    dot(c, lp[0], lp[1], lr, rgb=YEL, a=la * ramp(tau, 0.0, 0.3), glow=glow_l)
     c.save(); c.translate(dp[0], dp[1]); c.rotate(math.degrees(D[4])); c.scale(1 - D[3], 1 + 0.6 * D[3]); dot(c, 0, 0, dr, glow=glow_d); c.restore()
 
 # ---------------------------------------------------------------- S8 the last face: an afterimage on an empty screen
@@ -667,14 +667,14 @@ def s7(c, t):
     fa = font(ROM, 40); fb = font(ITA, 58)
     for i, (lab, who) in enumerate(CRED):
         a = ramp(t, CR0 + i * 0.42, CR0 + i * 0.42 + 0.6) * (1 - ramp(t, CR_OUT, CR_OUT + 0.9))
-        yy = 236 + i * 64
-        if i >= 8: yy += 24
+        yy = 226 + i * 63
+        if i >= 8: yy += 22
         text(c, lab.upper(), CX + 114, yy, fa, a=a * 0.85, align='r', track=8)
         for j in range(3): c.drawCircle(CX + 150 + j * 20, yy - 10, 2.2, paint(a=a * 0.55))
         text(c, who, CX + 226, yy + 3, fb, a=a, align='l')
     a = ramp(t, CR0 + 4.4, CR0 + 5.2) * (1 - ramp(t, CR_OUT, CR_OUT + 0.9))
-    text(c, 'photograph   Red tulips under blue sky, Aaron Burden (CC0)   ·   voice   Kokoro TTS', CX, 978, font(ROM, 44), a=a * 0.8, track=1)
-    text(c, 'everything else   code, written by Claude', CX, 1040, font(ROM, 44), a=a * 0.8, track=1)
+    text(c, 'photograph   Red tulips under blue sky, Aaron Burden (CC0)   ·   voice   Kokoro TTS', CX, 958, font(ROM, 44), a=a * 0.8, track=1)
+    text(c, 'everything else   code, written by Claude', CX, 1016, font(ROM, 44), a=a * 0.8, track=1)
 
 SCENES = [(S0_END, 's0'), (S1_END, 's1'), (S2_END, 's2'), (S3_END, 's3'), (S4_END, 's4'), (S5_END, 's5'), (S6_END, 's6'), (TI0, 's8'), (1e9, 's7')]
 def frame(t):
@@ -695,7 +695,7 @@ def frame(t):
     elif name == 's6': s6(c, t)
     elif name == 's8': s8(c, t)
     else: s7(c, t)
-    stamp(c, t, T['a7'] + 1.0, 'motion'); stamp(c, t, E['b5'] + 2.2, 'yellow', dur=2.6); stamp(c, t, AOUT + 0.9, 'colour', dur=2.6); stamp(c, t, S3_OUT + 0.45, 'shadow', dur=2.6); stamp(c, t, E['e4'] + 0.5, 'up', dur=2.6); stamp(c, t, E['i2'] + 0.3, 'not noticing', who='also you', dur=3.2)
+    stamp(c, t, T['a7'] + 1.0, 'motion'); stamp(c, t, E['b5'] + 2.2, 'yellow', dur=2.6); stamp(c, t, AOUT + 0.9, 'colour', dur=2.6); stamp(c, t, S3_OUT + 0.1, 'shadow', dur=2.2); stamp(c, t, E['e4'] + 0.5, 'up', dur=2.6); stamp(c, t, E['i2'] + 0.3, 'not noticing', who='also you', dur=3.2)
     surf.flushAndSubmit()
     out = arr[:, :, :3]
     if t < 1.2 or t > END0:
