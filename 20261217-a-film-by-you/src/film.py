@@ -134,8 +134,8 @@ Z0, Z1 = E['b2'] - 0.9, T['b4'] - 0.4
 ZOUT0, ZOUT1 = E['b5'] + 0.9, E['b5'] + 2.3
 S1_END = T['c1'] - 0.1
 ZMAX = 72.0
-RL0, GL0 = T['b4'] + 0.75, T['b4'] + 1.75        # 'Red lights.' 'Green lights.'
-CHDIM = (lambda t: bump(t, GL0, GL0 + 0.95, 0.18), lambda t: bump(t, RL0, RL0 + 0.95, 0.18), lambda t: 0.0)
+RL0, GL0 = T['b4'] + 0.38, T['b4'] + 1.18        # 'Red lights.' 'Green lights.' (measured against the voice)
+CHDIM = (lambda t: bump(t, GL0, GL0 + 0.82, 0.14), lambda t: bump(t, RL0, RL0 + 0.78, 0.14), lambda t: 0.0)
 def zoom(t):
     if t < ZOUT0: return ZMAX ** ss((t - Z0) / (Z1 - Z0))
     return ZMAX ** (1 - ss((t - ZOUT0) / (ZOUT1 - ZOUT0)))
@@ -191,12 +191,18 @@ def s1(arr, c, t):
             k = ramp(t, ZOUT1, ZOUT1 + 1.2)
             dot(c, CX, CY, lerp(250, speak_r(t), k), rgb=(255, 255, lerp(0, 255, k)), glow=k)
     else:
-        arr[:, :, :3] = pixel_view(t, zoom(t), 250).astype(np.uint8)
+        arr[:, :, :3] = pixel_view(t, zoom(t), R).astype(np.uint8)
 
 # ---------------------------------------------------------------- S2 afterimage
 AD0 = T['c3'] - 0.3; SW = E['c6'] + 1.3; TRUE0 = T['c9'] - 0.5; AOUT = E['c9'] + 0.8
 S2_END = T['d1'] - 0.1
 _ph = {}
+def lab2lin(lab):
+    """CIELAB (D65) to linear sRGB, not clipped, so out-of-gamut values can be detected."""
+    fy = (lab[:, :, 0] + 16) / 116; fx = fy + lab[:, :, 1] / 500; fz = fy - lab[:, :, 2] / 200
+    g = lambda f: np.where(f > 6 / 29, f ** 3, 3 * (6 / 29) ** 2 * (f - 4 / 29))
+    X, Y, Z = 0.95047 * g(fx), g(fy), 1.08883 * g(fz)
+    return np.dstack([3.2404542 * X - 1.5371385 * Y - 0.4985314 * Z, -0.9692660 * X + 1.8760108 * Y + 0.0415560 * Z, 0.0556434 * X - 0.2040259 * Y + 1.0572252 * Z])
 def photos():
     if not _ph:
         im = cv2.imread(os.path.join(HERE, '..', 'assets', 'tulips_src.jpg'))[262:262 + 1080, :, :]
@@ -210,9 +216,9 @@ def photos():
         lo = np.zeros_like(L); hi = np.ones_like(L)                          # per pixel: the largest chroma that still fits the screen
         for _ in range(12):
             mid = (lo + hi) / 2; ad[:, :, 1:] = ab * mid[:, :, None]
-            rgb = cv2.cvtColor(ad, cv2.COLOR_Lab2RGB); ok = (rgb.min(axis=2) >= 0) & (rgb.max(axis=2) <= 1)
+            rgb = lab2lin(ad); ok = (rgb.min(axis=2) >= 0.0005) & (rgb.max(axis=2) <= 0.9995)
             lo = np.where(ok, mid, lo); hi = np.where(ok, hi, mid)
-        ad[:, :, 1:] = ab * (cv2.GaussianBlur(lo, (0, 0), 3) * 0.9)[:, :, None]
+        ad[:, :, 1:] = ab * (np.minimum(lo, cv2.GaussianBlur(lo, (0, 0), 3)) * 0.96)[:, :, None]
         cvt = lambda x: (np.clip(cv2.cvtColor(x, cv2.COLOR_Lab2RGB), 0, 1) * 255).astype(np.float32)
         _ph['gray'] = cvt(gray); _ph['adapt'] = cvt(ad); _ph['true'] = cvt(tru)
     return _ph

@@ -50,7 +50,7 @@ LINES = [
  ('g1', "Now. Just watch.", 27.2),
  ('g2', "Three shapes. Thirty pictures a second. You saw a bully. You saw someone stand in the way.", 0.9),
  ('g2b', "And you saw the little one come back out.", 1.4),
- ('g3', "None of that was on the screen. Only three shapes.", 1.8),
+ ('g3', "None of that was on the screen. Only shapes.", 1.8),
  # blind spot
  ('m1', "And you don't only add things. You hide them.", 0.9),
  ('m2', "Cover your left eye. Look at the white dot. Only the white dot.", 1.3),

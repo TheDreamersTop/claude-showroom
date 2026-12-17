@@ -153,8 +153,8 @@ def build():
     i = 0; tau = K['loop']
     while tau < K['nestle'] - 0.1:
         put(M, s0 + tau, pluck(pat[i % len(pat)] + 12, 0.45, 0.6), pan=0.4 * math.sin(i)); i += 1; tau += 0.2105
-    for tt, m in ((K['nestle'], 67), (K['nestle'] + 0.6, 69), (K['nestle'] + 1.2, 72)): put(M, s0 + tt, keys(m, 2.6, 0.5))
-    chord(M, s0 + K['rest'] + 0.6, (53, 60, 64, 69, 76), 6.0, 0.45, strum=0.05)
+    for tt, m in ((K['nestle'] - 0.3, 67), (K['nestle'] + 0.2, 69), (K['nestle'] + 0.7, 72)): put(M, s0 + tt, keys(m, 2.2, 0.4))
+    chord(M, s0 + K['rest'] - 0.9, (53, 60, 64, 69, 76), 6.0, 0.3, strum=0.05)
     chord(M, s0 + K['rest'] + 5.2, (48, 55, 64, 67), 6.5, 0.32, strum=0.05)
     chord(M, s0 + K['rest'] + 10.2, (45, 52, 60, 64), 5.0, 0.28, strum=0.05)
     # --- blind spot: almost nothing, so the eye stays put; one small sound when the little one comes home
