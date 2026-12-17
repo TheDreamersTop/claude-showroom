@@ -130,16 +130,16 @@ def build():
         put(M, s0 + tau, pluck(pat[i % len(pat)] + 12, 0.45, 0.8), pan=0.4 * math.sin(i)); i += 1; tau += 0.2105
     put(M, s0 + K['enter'], low(38, 4.2, 0.8)); put(M, s0 + K['enter'] + 1.0, low(39, 3.2, 0.5))
     for i, m in enumerate((88, 84, 81)): put(M, s0 + K['hide'] + 0.02 + i * 0.07, pluck(m, 0.3, 0.6), pan=-0.3)
-    put(M, s0 + 8.3, low(33, 2.2, 0.7))
-    for tl, hit in ((K['lunge1'], True), (K['lunge2'], True), (K['feint'], False)):
+    put(M, s0 + K['lunge1'] - 1.2, low(33, 2.2, 0.7))
+    for tl, hit in ((K['lunge1'], True), (K['lunge2'], True), (K['feint'], False), (K['lunge3'], True)):
         w = noise_hit(0.3, 300, 2500, 9)[::-1].copy()
         put(X, s0 + tl - 0.12, w, 0.25 if hit else 0.14)
         if hit:
             put(X, s0 + tl + 0.19, thud(62), 0.8)
             chord(M, s0 + tl + 0.19, (37, 44, 49), 1.6, 0.8, strum=0.004)
-            for j, m in enumerate((72, 75, 79)[:3 if tl < 11 else 2]): put(M, s0 + tl + 0.75 + j * 0.4, pluck(m, 0.5, 0.3), pan=-0.3)
+            for j, m in enumerate((72, 75, 79)[:3 if tl < 10 else 2]): put(M, s0 + tl + 0.75 + j * 0.4, pluck(m, 0.5, 0.3), pan=-0.3)
         else: put(X, s0 + tl + 0.12, noise_hit(0.03, 800, 2500, 150), 0.2)
-    put(M, s0 + 12.9, low(34, 2.2, 0.6))
+    put(M, s0 + K['lunge2'] - 1.0, low(34, 2.0, 0.6))
     put(M, s0 + K['loom0'], low(32, 3.3, 1.0)); put(M, s0 + K['loom0'] + 1.3, low(33, 2.0, 0.8)); put(M, s0 + K['loom0'] + 2.1, low(39, 1.1, 0.7))
     tt = K['loom0'] + 0.1; iv = 0.55; kb = 0
     while tt < K['loom1']:
