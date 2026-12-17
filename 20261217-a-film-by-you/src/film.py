@@ -1,0 +1,635 @@
+"""A Film by You: frame(t) -> RGB uint8 (H, W, 3)."""
+import os, math, numpy as np, skia, cv2
+import timeline as TL
+from timeline import T, E
+W, H, FPS = 1920, 1080, 30
+CX, CY = W / 2, H / 2
+HERE = os.path.dirname(os.path.abspath(__file__))
+F = '/mnt/c/Windows/Fonts/'
+_tf = {}
+def font(name, size):
+    if name not in _tf: _tf[name] = skia.Typeface.MakeFromFile(F + name)
+    return skia.Font(_tf[name], size)
+ROM, ITA = 'GARA.TTF', 'GARAIT.TTF'
+
+BG0 = np.array([12, 32, 78.0]); BG1 = np.array([82, 16, 36.0])
+T_BG_END = T['i1']
+def clamp(x, a=0.0, b=1.0): return a if x < a else b if x > b else x
+def lerp(a, b, k): return a + (b - a) * k
+def ss(x): x = clamp(x); return x * x * (3 - 2 * x)
+def ramp(t, a, b): return ss((t - a) / (b - a)) if b > a else float(t >= b)
+def bump(t, a, b, f=0.4): return ramp(t, a, a + f) * (1 - ramp(t, b - f, b))
+def bg(t): return lerp(BG0, BG1, clamp(t / T_BG_END))
+def col(rgb, a=1.0): return skia.Color(int(rgb[0]), int(rgb[1]), int(rgb[2]), int(255 * clamp(a)))
+def paint(rgb=(255, 255, 255), a=1.0, **kw): return skia.Paint(AntiAlias=True, Color=col(rgb, a), **kw)
+def blur(s): return skia.MaskFilter.MakeBlur(skia.kNormal_BlurStyle, s)
+
+def dot(c, x, y, r=16, a=1.0, rgb=(255, 255, 255), glow=1.0):
+    if a <= 0: return
+    if glow > 0: c.drawCircle(x, y, r * 2.2, paint(rgb, 0.22 * a * glow, MaskFilter=blur(r * 1.1)))
+    c.drawCircle(x, y, r, paint(rgb, a))
+
+def text(c, s, x, y, fnt, rgb=(255, 255, 255), a=1.0, align='c', track=0.0):
+    if a <= 0: return 0
+    if track:
+        ws = [fnt.measureText(ch) + track for ch in s]; w = sum(ws) - track
+    else: w = fnt.measureText(s)
+    x0 = x - w / 2 if align == 'c' else x - w if align == 'r' else x
+    p = paint(rgb, a)
+    if track:
+        for ch, cw in zip(s, ws): c.drawString(ch, x0, y, fnt, p); x0 += cw
+    else: c.drawString(s, x0, y, fnt, p)
+    return w
+
+def stamp(c, t, t0, label, who='you', dur=3.0, y=968):
+    a = bump(t, t0, t0 + dur, 0.5)
+    if a <= 0: return
+    text(c, label.upper(), CX - 66, y, font(ROM, 46), a=a * 0.88, align='r', track=11)
+    for i in range(3): c.drawCircle(CX - 24 + i * 24, y - 13, 2.6, paint(a=a * 0.6))
+    text(c, who, CX + 66, y + 4, font(ITA, 72), a=a, align='l')
+
+R0 = 22
+def speak_r(t, base=R0): return base * (1 + 0.5 * TL.env(t))
+def idle(t): return 7 * math.sin(t * 0.9), 5 * math.sin(t * 1.37 + 1)
+
+# ---------------------------------------------------------------- S0 motion
+S0_MOVE = T['a4'] - 0.15
+def ball(tau):
+    """Bouncing path; ball(0) = centre apex."""
+    per = 1.05; ph = (tau / per + 0.5) % 1.0          # 0..1 between floor contacts; apex at 0.5
+    y = 800 - 260 * 4 * ph * (1 - ph)
+    tri = 2 * abs(((tau / 6.4 + 0.25) % 1.0) - 0.5)   # 0.5 at tau=0, triangle wave
+    x = 330 + 1260 * (1 - tri) if True else 0
+    return x, y
+# frame-update times for the slow-down
+SLOW0 = T['a5'] + 0.9
+def _slow_updates():
+    u = [SLOW0]; iv = 1 / 30
+    while u[-1] < T['a6'] + 0.2:
+        iv = min(0.55, iv * 1.14); u.append(u[-1] + iv)
+    return np.array(u)
+SLOW_U = _slow_updates()
+STRIP0 = T['a6'] + 0.2          # strip layout begins
+STACK0 = T['a7'] - 0.1          # frames stack back
+RESUME = T['a7'] + 1.2          # full motion again
+S0_END = T['b1'] - 0.2
+def _hl_steps():
+    u = [STRIP0 + 1.5]; iv = 0.42
+    while u[-1] < STACK0:
+        iv = max(1 / 30, iv * 0.88); u.append(u[-1] + iv)
+    return np.array(u)
+HL_U = _hl_steps()
+def hl_index(t):
+    if t < HL_U[0] or t >= STACK0: return None
+    return int(np.searchsorted(HL_U, t, side='right') - 1) % 5 - 2
+def shown_tau(t):
+    if t < SLOW0: return t - S0_MOVE
+    if t < RESUME:
+        i = np.searchsorted(SLOW_U, t, side='right') - 1
+        return SLOW_U[max(i, 0)] - S0_MOVE if t < STRIP0 else SLOW_U[np.searchsorted(SLOW_U, STRIP0, side='right') - 1] - S0_MOVE
+    return FREEZE_TAU + (t - RESUME)
+FREEZE_TAU = SLOW_U[np.searchsorted(SLOW_U, STRIP0, side='right') - 1] - S0_MOVE
+
+def s0(c, t):
+    if t < S0_MOVE:
+        k = ramp(t, S0_MOVE - 0.6, S0_MOVE); ix, iy = idle(t)
+        ca = bump(t, 0.3, 3.0, 0.5)
+        if ca > 0: text(c, 'FULL SCREEN   ·   SOUND ON', CX, CY + 12, font(ROM, 40), a=0.8 * ca, track=10)
+        dot(c, CX + ix * (1 - k), CY + iy * (1 - k), speak_r(t), a=ramp(t, 2.9, 3.6)); return
+    back = ramp(t, S0_END - 1.3, S0_END - 0.2)
+    if t < STRIP0 or t >= RESUME:
+        x, y = ball(shown_tau(t))
+        x, y = lerp(x, CX, back), lerp(y, CY, back)
+        if SLOW0 < t < STRIP0:
+            i = int(np.searchsorted(SLOW_U, t, side='right') - 1)
+            gk = ramp(t, SLOW0 + 0.5, SLOW0 + 1.6)
+            for j in range(1, 7):
+                if i - j < 0: break
+                gx, gy = ball(SLOW_U[i - j] - S0_MOVE)
+                c.drawCircle(gx, gy, R0, paint(a=0.34 * gk * (1 - j / 7), Style=skia.Paint.kStroke_Style, StrokeWidth=2))
+        dot(c, x, y, speak_r(t) if back > 0.99 else R0)
+    else:
+        k = ramp(t, STRIP0, STRIP0 + 0.9)            # 0 full screen -> 1 strip
+        st = ramp(t, STACK0, STACK0 + 0.7)           # frames stack to centre
+        ex = ramp(t, STACK0 + 0.75, RESUME)          # expand back to full
+        fw = lerp(W, 344, k * (1 - ex)); fh = fw * 9 / 16
+        for j in (-2, 2, -1, 1, 0):
+            oa = 1.0 if j == 0 else k * (1 - st)
+            if oa <= 0: continue
+            cx = CX + j * 366 * k * (1 - st)
+            tau = FREEZE_TAU + j * 0.13
+            if j == 0 and st >= 1: tau = FREEZE_TAU
+            bx, by = ball(tau); s = fw / W
+            x0, y0 = cx - fw / 2, CY - fh / 2
+            fa = k * (1 - ex)
+            hl = hl_index(t); hl_a = 1.0 if (hl is None or hl == j) else 0.28
+            c.drawRoundRect(skia.Rect.MakeXYWH(x0, y0, fw, fh), 6, 6, paint(tuple(bg(t) * 1.0), oa))
+            c.drawRoundRect(skia.Rect.MakeXYWH(x0, y0, fw, fh), 6, 6,
+                            paint(a=(0.9 if (hl == j) else 0.5 * hl_a) * oa * fa, Style=skia.Paint.kStroke_Style, StrokeWidth=2.2 if hl == j else 1.6))
+            dot(c, x0 + bx * s, y0 + by * s, max(R0 * s, 6.5), a=oa * hl_a, glow=s)
+    stamp(c, t, T['a7'] + 1.0, 'motion')
+
+# ---------------------------------------------------------------- S1 yellow
+ZC = (CX + 176, CY - 176)        # zoom target (near the disc edge)
+Z0, Z1 = E['b2'] - 0.9, T['b4'] - 0.4
+ZOUT0, ZOUT1 = E['b5'] + 0.9, E['b5'] + 2.3
+S1_END = T['c1'] - 0.1
+ZMAX = 72.0
+def zoom(t):
+    if t < ZOUT0: return ZMAX ** ss((t - Z0) / (Z1 - Z0))
+    return ZMAX ** (1 - ss((t - ZOUT0) / (ZOUT1 - ZOUT0)))
+def _cum(x, a, b):
+    """integral over [0,x] of periodic indicator of [a,b] within each unit cell"""
+    n = np.floor(x); f = x - n
+    return n * (b - a) + np.clip(f - a, 0, b - a)
+_gx = (np.arange(W, dtype=np.float64) + 0.5)[None, :]
+_gy = (np.arange(H, dtype=np.float64) + 0.5)[:, None]
+def pixel_view(t, z, R):
+    """Virtual display seen at zoom z: disc radius R (yellow) on bg, with RGB sub-pixels."""
+    drift = 0.0
+    cx = lerp(CX, ZC[0], ss((z - 1) / 6)) + drift; cy = lerp(CY, ZC[1], ss((z - 1) / 6))
+    u = cx + (_gx - CX) / z; v = cy + (_gy - CY) / z
+    w = 1 / z
+    pu = np.floor(u) + 0.5; pv = np.floor(v) + 0.5
+    d = np.sqrt((pu - CX) ** 2 + (pv - CY) ** 2)
+    cov = np.clip(R - d + 0.5, 0, 1)                       # (H, W) disc coverage per virtual pixel
+    if z < 10:                                             # below ~10x show a smooth edge, then let the pixel blocks appear
+        ds_ = np.sqrt((u - CX) ** 2 + (v - CY) ** 2)
+        cov = lerp(np.clip((R - ds_) * z + 0.5, 0, 1), cov, ramp(z, 4, 10))
+    b = bg(t)
+    cv_ = (_cum(v + w / 2, 0.1, 0.9) - _cum(v - w / 2, 0.1, 0.9)) / w      # (H,1)
+    out = np.empty((H, W, 3), np.float32)
+    k = clamp((math.log(z) - math.log(20)) / (math.log(56) - math.log(20)))   # grid emerges late, once pixels are big and the zoom is slowing
+    gain = 1.0
+    yel = (255, 255, 0)
+    for ch, (a0, a1) in enumerate(((0.05, 0.29), (0.38, 0.62), (0.71, 0.95))):
+        cu = (_cum(u + w / 2, a0, a1) - _cum(u - w / 2, a0, a1)) / w           # (1,W)
+        val = b[ch] + (yel[ch] - b[ch]) * cov
+        out[:, :, ch] = val * (1 - k) + val * (cu * cv_) * k if k < 1 else val * (cu * cv_)
+    if k > 0.3:
+        g = cv2.GaussianBlur(out, (0, 0), 0.10 * z + 0.5)
+        out += g * 0.35 * ((k - 0.3) / 0.7)
+    if k <= 0: return np.broadcast_to(np.stack([b[c_] + (yel[c_] - b[c_]) * cov for c_ in range(3)], -1), (H, W, 3))
+    return np.clip(out, 0, 255)
+
+def s1(arr, c, t):
+    tr, tg, tb = T['b1r'], T['b1g'], T['b1b']
+    mix = ramp(t, T['b2'] - 0.1, T['b2'] + 1.3)
+    grow = ramp(t, T['b2'] + 1.2, T['b2'] + 2.3)
+    R = lerp(64, 250, grow)
+    if t < Z0 or t >= ZOUT1:
+        if t < Z0:
+            dot(c, CX, CY, speak_r(t), a=1 - ramp(t, tr - 0.5, tr - 0.1))
+            pop = lambda t0: (lambda k: k + 0.18 * math.sin(k * math.pi))(ramp(t, t0, t0 + 0.35))
+            P = skia.BlendMode.kPlus; c.saveLayer()
+            if t >= tr: c.drawCircle(lerp(CX - 210, CX, mix), CY, R * pop(tr), paint((255, 0, 0), BlendMode=P))
+            if t >= tg: c.drawCircle(lerp(CX, CX, mix), CY, R * pop(tg), paint((0, 255, 0), BlendMode=P))
+            if t >= tb: c.drawCircle(CX + 210, CY, 64 * pop(tb), paint((0, 0, 255), 1 - ramp(t, T['b2'], T['b2'] + 0.8), BlendMode=P))
+            c.restore()
+        else:
+            k = ramp(t, ZOUT1, ZOUT1 + 1.2)
+            dot(c, CX, CY, lerp(250, speak_r(t), k), rgb=(255, 255, lerp(0, 255, k)), glow=k)
+    else:
+        arr[:, :, :3] = pixel_view(t, zoom(t), 250).astype(np.uint8)
+    stamp(c, t, E['b5'] + 2.2, 'yellow', dur=2.6)
+
+# ---------------------------------------------------------------- S2 afterimage
+AD0 = T['c3'] - 0.3; SW = E['c6'] + 1.3; TRUE0 = T['c9'] - 0.5; AOUT = E['c9'] + 1.7
+S2_END = T['d1'] - 0.1
+_ph = {}
+def photos():
+    if not _ph:
+        im = cv2.imread(os.path.join(HERE, '..', 'assets', 'tulips_src.jpg'))[262:262 + 1080, :, :]
+        lab = cv2.cvtColor(im.astype(np.float32) / 255, cv2.COLOR_BGR2Lab)
+        L = lab[:, :, 0]
+        L2 = 100 * (L / 100) ** 0.75                       # lifted: induced colour scales with test luminance
+        gray = np.dstack([L2, np.zeros_like(L), np.zeros_like(L)])
+        tru = lab.copy(); tru[:, :, 0] = L2
+        ad = lab.copy(); ad[:, :, 0] = 68 + 0.1 * (L - L.mean())
+        ad[:, :, 1:] = cv2.GaussianBlur(lab[:, :, 1:], (0, 0), 10) * -1.45   # blurred chroma tolerates small eye movements
+        cvt = lambda x: (np.clip(cv2.cvtColor(x, cv2.COLOR_Lab2RGB), 0, 1) * 255).astype(np.float32)
+        _ph['gray'] = cvt(gray); _ph['adapt'] = cvt(ad); _ph['true'] = cvt(tru)
+    return _ph
+def fix_dot(c, a=1.0, r=8):
+    c.drawCircle(CX, CY, r + 3, paint((0, 0, 0), 0.7 * a)); c.drawCircle(CX, CY, r, paint(a=a))
+def s2(arr, c, t):
+    b = bg(t)
+    if t < AD0:
+        r = speak_r(t)
+        dot(c, CX, CY, r)
+        for t0 in (T['c2'] + 0.9, T['c2'] + 1.7):      # attention rings
+            k = (t - t0) / 1.2
+            if 0 < k < 1: c.drawCircle(CX, CY, 20 + 90 * k, paint(a=0.6 * (1 - k), Style=skia.Paint.kStroke_Style, StrokeWidth=2))
+        return
+    P = photos()
+    if t < SW:
+        k = ramp(t, AD0, AD0 + 0.7)
+        arr[:, :, :3] = (b + (P['adapt'] - b) * k).astype(np.uint8)
+        fix_dot(c, r=lerp(R0, 8, k))
+    else:
+        k = ramp(t, AOUT, AOUT + 1.2)
+        kt = ramp(t, TRUE0, TRUE0 + 1.1)
+        im = P['gray'] if kt <= 0 else P['gray'] + (P['true'] - P['gray']) * kt
+        arr[:, :, :3] = (im + (b - im) * k).astype(np.uint8)
+        fd = 1 - ramp(t, TRUE0 - 0.2, TRUE0 + 0.6)
+        if k < 1 and fd > 0: fix_dot(c, a=fd, r=8)
+        if k > 0: dot(c, CX, CY, speak_r(t), a=k)
+    stamp(c, t, AOUT + 0.9, 'colour', dur=2.6)
+
+# ---------------------------------------------------------------- S3 lightness
+S3_IN = T['d1'] + 2.4; S3_OUT = E['d5'] + 1.6; S3_END = T['e1'] - 0.1
+ISO0 = T['d4'] + 0.1; SL0 = E['d4'] + 0.3; BACK0 = T['d4b'] - 0.1
+NB = 7
+BO = np.array([752.0, 168.0]); EX = np.array([128.0, 32.5]); EY = np.array([-66.5, 72.0])
+CB = np.array([5.5, 1.5]); CR = 1.15; SD = np.array([-0.6, 0.8]); SLEN = 5.0; SRAD = 1.2; SPEN = 0.45
+LIGHT, DARK, SHF = 205.0, 123.0, 0.6
+def b2s(i, j): return BO + i * EX + j * EY
+def shadow_amt(i, j):
+    p = np.stack([i - CB[0], j - CB[1]], -1)
+    al = np.clip(p @ SD, 0, SLEN)
+    d = np.linalg.norm(p - al[..., None] * SD, axis=-1)
+    x = np.clip((SRAD + SPEN - d) / SPEN, 0, 1)
+    return x * x * (3 - 2 * x)
+def pick_squares():
+    """B: light square fully inside the umbra; A: dark square fully lit; both interior (four neighbours), not hidden by the cylinder."""
+    cand_a, cand_b = [], []
+    for i in range(1, NB - 1):
+        for j in range(1, NB - 1):
+            ci = np.array([i, i + 1, i, i + 1, i + .5]); cj = np.array([j, j, j + 1, j + 1, j + .5])
+            sh = shadow_amt(ci, cj)
+            if np.hypot(i + .5 - CB[0], j + .5 - CB[1]) < CR + 1.0 or (i >= CB[0] - 1.6 and j <= CB[1] + 0.2): continue
+            if (i + j) % 2 == 0 and sh.min() >= 1: cand_b.append((i, j))
+            if (i + j) % 2 == 1 and sh.max() <= 0: cand_a.append((i, j))
+    best = None
+    for a in cand_a:
+        for b in cand_b:
+            d = abs(a[0] - b[0]) + abs(a[1] - b[1])
+            if d >= 3 and a[1] <= b[1] and (best is None or d < best[0]): best = (d, a, b)
+    return best[1], best[2]
+SQA, SQB = pick_squares()
+_board = {}
+def board():
+    if not _board:
+        M = np.array([[EX[0], EY[0]], [EX[1], EY[1]]]); Mi = np.linalg.inv(M)
+        ss_ = 3
+        gx = (np.arange(W * ss_) + 0.5) / ss_ - BO[0]; gy = (np.arange(H * ss_) + 0.5) / ss_ - BO[1]
+        I = Mi[0, 0] * gx[None, :] + Mi[0, 1] * gy[:, None]; J = Mi[1, 0] * gx[None, :] + Mi[1, 1] * gy[:, None]
+        inside = (I >= 0) & (I < NB) & (J >= 0) & (J < NB)
+        alb = np.where((np.floor(I) + np.floor(J)) % 2 == 0, LIGHT, DARK)
+        ill = 1 - (1 - SHF) * shadow_amt(I, J)
+        val = alb * ill
+        def ds(x): return x.reshape(H, ss_, W, ss_).mean((1, 3))
+        _board['val'] = ds(np.where(inside, val, 0)).astype(np.float32)
+        _board['a'] = ds(inside.astype(np.float32))
+        ys, xs = np.nonzero(_board['a'] > 0)
+        _board['box'] = (ys.min(), ys.max() + 1, xs.min(), xs.max() + 1)
+        for nm, (i, j) in (('A', SQA), ('B', SQB)):
+            m = (I >= i) & (I < i + 1) & (J >= j) & (J < j + 1)
+            _board[nm] = ds(m.astype(np.float32))
+    return _board
+def quad(c, pts, p):
+    path = skia.Path(); path.moveTo(*pts[0])
+    for q in pts[1:]: path.lineTo(*q)
+    path.close(); c.drawPath(path, p)
+def sq_pts(i, j, off=(0, 0)):
+    return [tuple(b2s(i + a, j + b) + off) for a, b in ((0, 0), (1, 0), (1, 1), (0, 1))]
+def s3(arr, c, t):
+    b = bg(t)
+    vis = ramp(t, S3_IN, S3_IN + 1.4) * (1 - ramp(t, S3_OUT, S3_OUT + 1.2))
+    if vis <= 0:
+        dot(c, CX, CY, speak_r(t)); return
+    iso = ramp(t, ISO0, ISO0 + 1.3) * (1 - ramp(t, BACK0, BACK0 + 1.3))      # 1 = everything else gone
+    rest = vis * (1 - iso)
+    Bd = board()
+    # narrator dot parks top-left
+    dk = ramp(t, S3_IN - 1.0, S3_IN + 0.4) * (1 - ramp(t, S3_OUT + 0.3, S3_OUT + 1.5))
+    dx, dy = lerp(CX, 1770, dk), lerp(CY, 120, dk)
+    TH = np.array([0.0, 46.0])
+    # board thickness (side faces)
+    if rest > 0:
+        f1 = [tuple(b2s(0, NB)), tuple(b2s(NB, NB)), tuple(b2s(NB, NB) + TH), tuple(b2s(0, NB) + TH)]
+        f2 = [tuple(b2s(NB, NB)), tuple(b2s(NB, 0)), tuple(b2s(NB, 0) + TH), tuple(b2s(NB, NB) + TH)]
+        quad(c, f1, paint((70, 70, 70), rest)); quad(c, f2, paint((104, 104, 104), rest))
+        y0, y1, x0, x1 = Bd['box']
+        a = Bd['a'][y0:y1, x0:x1, None] * rest
+        arr[y0:y1, x0:x1, :3] = (arr[y0:y1, x0:x1, :3] * (1 - a) + Bd['val'][y0:y1, x0:x1, None] * a).astype(np.uint8)
+        # cylinder
+        m = skia.Matrix(); o = b2s(*CB)
+        m.setAll(EX[0] * CR, EY[0] * CR, o[0], EX[1] * CR, EY[1] * CR, o[1], 0, 0, 1)
+        el = skia.Path(); el.addCircle(0, 0, 1); el.transform(m)
+        bb = el.getBounds(); hgt = 300
+        sh = skia.GradientShader.MakeLinear([(bb.left(), 0), (bb.right(), 0)],
+              [col((34, 92, 62), rest), col((58, 150, 98), rest), col((120, 205, 150), rest), col((70, 160, 110), rest)], [0, 0.45, 0.8, 1])
+        pb = skia.Paint(AntiAlias=True, Shader=sh)
+        c.save()
+        for k in range(0, hgt + 1, 2):
+            c.save(); c.translate(0, -k); c.drawPath(el, pb); c.restore()
+        c.translate(0, -hgt); c.drawPath(el, paint((150, 222, 172), rest)); c.restore()
+    # the two squares, always exactly DARK grey
+    g = (DARK, DARK, DARK)
+    sl = ramp(t, SL0, SL0 + 1.0) * (1 - ramp(t, BACK0 - 0.95, BACK0 - 0.1))
+    tgt = b2s(SQA[0] + 1, SQA[1]) - b2s(*SQB)
+    if iso > 0 or True:
+        if sl > 0.999:                                    # touching: one polygon, so there is no anti-aliased seam
+            quad(c, [tuple(b2s(SQA[0], SQA[1])), tuple(b2s(SQA[0] + 2, SQA[1])), tuple(b2s(SQA[0] + 2, SQA[1] + 1)), tuple(b2s(SQA[0], SQA[1] + 1))], paint(g, vis))
+        else:
+            quad(c, sq_pts(*SQA), paint(g, vis))
+            quad(c, sq_pts(*SQB, off=tgt * sl), paint(g, vis))
+    # pointers at d2 and value labels from d3
+    for (sq, t0) in ((SQA, T['d2'] + 0.1), (SQB, T['d2'] + 0.75)):
+        k = bump(t, t0, t0 + 1.5, 0.3)
+        if k > 0: quad(c, sq_pts(*sq), paint((255, 255, 255), 0.9 * k, Style=skia.Paint.kStroke_Style, StrokeWidth=3))
+    la = ramp(t, T['d3'] + 0.9, T['d3'] + 1.5) * (1 - ramp(t, S3_OUT, S3_OUT + 0.8))
+    if la > 0:
+        f = font(ROM, 40)
+        pa = b2s(SQA[0] + .5, SQA[1] + .5); pb_ = b2s(SQB[0] + .5, SQB[1] + .5) + tgt * sl
+        for p0, lx, ly, al in ((pa, 70, 330, 'l2'), (pb_, 1850 if sl < 0.01 else None, 960, 'r2')):
+            if lx is None: continue
+            a2 = la * (1 - ramp(sl, 0, 0.05)) if al == 'r2' else la
+            wl_ = f.measureText('R 123  G 123  B 123') + 2 * 17
+            ex_ = lx + wl_ + 14 if al == 'l2' else lx - wl_ - 14
+            al = 'l' if al == 'l2' else 'r'
+            c.drawLine(p0[0], p0[1], ex_, ly - 12, paint(a=0.5 * a2, StrokeWidth=1.6))
+            c.drawCircle(p0[0], p0[1], 3, paint(a=0.8 * a2))
+            text(c, 'R 123  G 123  B 123', lx, ly, f, a=0.9 * a2, align=al, track=2)
+    dot(c, dx, dy, speak_r(t))
+    stamp(c, t, E['d5'] + 0.7, 'shadow', dur=2.6)
+
+# ---------------------------------------------------------------- S4 pitch
+GL_P = 24.0; GL_K = 8                    # seconds per octave, octaves spanned
+S4_IN = T['e1'] + 0.6; S4_OUT = E['e4'] + 1.0; S4_END = T['f1'] - 0.1
+STEP = np.array([104.0, -60.0]); STEP_T = 0.8        # one stair per second (half a semitone of the glissando)
+def s4(c, t):
+    vis = ramp(t, S4_IN, S4_IN + 1.6) * (1 - ramp(t, S4_OUT, S4_OUT + 1.4))
+    tau = (t - S4_IN) / STEP_T; n = math.floor(tau); f = tau - n
+    base = np.array([CX, CY + 70.0])
+    if vis > 0:
+        # faint rising partials of the real glissando, behind
+        for j in range(GL_K):
+            x = (j + t / GL_P) % GL_K
+            a = math.sin(math.pi * x / GL_K) ** 2 * vis
+            y = 1000 - x / GL_K * 920
+            c.drawLine(120, y, W - 120, y, paint(a=0.10 * a, StrokeWidth=2))
+        # the staircase scrolls down-left exactly as fast as the dot climbs it
+        for k in range(-14, 15):
+            p0 = base + (k - tau + n) * STEP          # left end of tread k (relative to the dot's stair)
+            d = abs(k - tau + n + 0.5) / 11.0
+            a = vis * clamp(1 - d) ** 1.5
+            if a <= 0: continue
+            pp = paint(a=0.9 * a, Style=skia.Paint.kStroke_Style, StrokeWidth=4.5, StrokeCap=skia.Paint.kRound_Cap)
+            c.drawLine(p0[0] - STEP[0] / 2, p0[1], p0[0] + STEP[0] / 2, p0[1], pp)
+            c.drawLine(p0[0] + STEP[0] / 2, p0[1], p0[0] + STEP[0] / 2, p0[1] + STEP[1], pp)
+    # the dot rides its stair down for 0.55 of a beat, then hops to the next
+    r = speak_r(t)
+    if f < 0.55: off = -f * STEP; hop = 0.0
+    else:
+        h = (f - 0.55) / 0.45; hs = ss(h)
+        off = lerp(-0.55 * STEP, (1 - 1.0) * STEP + 0.0, hs) + hs * 0 ; off = lerp(-0.55 * STEP, 0.45 * STEP, hs) - (f - 0.55) * 0 * STEP
+        hop = -58 * math.sin(math.pi * h)
+    # at f -> 1 the dot is on the next tread, which by then sits where this one started
+    px = base[0] + off[0] * 1.0; py = base[1] + off[1] + hop - r - 1.6
+    if f >= 0.55:                                   # land exactly on tread n+1 as it scrolls
+        tgt = (1 - f) * STEP; st = -0.55 * STEP; hs = ss((f - 0.55) / 0.45)
+        px = base[0] + lerp(st[0], tgt[0], hs); py = base[1] + lerp(st[1], tgt[1], hs) + hop - r - 1.6
+    px, py = lerp(CX, px, vis), lerp(CY, py, vis)
+    dot(c, px, py, r)
+    stamp(c, t, E['e4'] + 0.5, 'up', dur=2.6)
+
+# ---------------------------------------------------------------- S5 face
+S5_END = T['g1'] + 0.9
+def face(c, t, x, y, a=1.0):
+    sp = ramp(t, T['f2'], T['f2'] + 0.45)                 # split
+    sp *= 1 - ramp(t, T['g1'] + 0.2, T['g1'] + 0.9)
+    ln = ramp(t, T['f3'] + 0.15, T['f3'] + 0.6)           # line drawn
+    lna = 1 - ramp(t, T['g1'], T['g1'] + 0.4)
+    smile = ramp(t, T['f4'] + 0.55, T['f4'] + 1.0) * 0.55
+    smile += 0.45 * ramp(t, T['f5'] + 0.9, T['f5'] + 1.2)
+    sad = ramp(t, T['f6'] - 0.5, T['f6'] + 0.1) * (1 - ramp(t, E['f6'] + 0.9, E['f6'] + 1.3))
+    curve = lerp(smile, -0.75, sad)
+    look = 0.0
+    for t0, d in ((E['f4'] + 0.75, -1), (E['f4'] + 1.35, 1)):
+        look += d * bump(t, t0, t0 + 0.6, 0.15)
+    gig = E['f5'] + 0.15
+    bob = -10 * abs(math.sin((t - gig) * math.pi * 3.2)) * bump(t, gig, gig + 0.95, 0.1) if gig < t < gig + 0.95 else 0
+    y += bob + 12 * sad
+    blink = 1.0
+    for t0 in (E['f4'] + 0.35, E['f5'] + 1.5, T['f6'] + 2.0, E['f6'] + 1.5):
+        if abs(t - t0) < 0.09: blink = 0.12
+    ex = 74 * sp - 6 * sad; ey = -34 * sp + 5 * sad
+    r = lerp(speak_r(t), 13, sp)
+    for s in (-1, 1):
+        c.save(); c.translate(x + s * ex + look * 16, y + ey); c.scale(1, blink)
+        dot(c, 0, 0, r, a=a); c.restore()
+        if sp < 0.02: break
+    if ln > 0 and lna > 0:
+        hw = 62; my = y + 52
+        p = skia.Path(); x0 = x - hw + look * 9
+        p.moveTo(x0, my - curve * 8); x1 = x0 + 2 * hw * ln
+        p.quadTo(x0 + hw * ln, my - curve * 8 + curve * 62 * ln, x1, my - curve * 8)
+        c.drawPath(p, paint(a=a * lna, Style=skia.Paint.kStroke_Style, StrokeWidth=7, StrokeCap=skia.Paint.kRound_Cap))
+def s5(c, t):
+    k = 1 + 0.7 * ramp(t, T['f2'], T['f2'] + 0.6) * (1 - ramp(t, T['g1'] + 0.2, T['g1'] + 0.9))
+    c.save(); c.translate(CX, CY); c.scale(k, k); face(c, t, 0, 0); c.restore()
+
+# ---------------------------------------------------------------- S6 story
+ST0 = E['g1'] + 0.4
+DT = 1 / 120
+def _key(tau, keys):
+    """piecewise smooth interpolation of (time, value...) keys"""
+    if tau <= keys[0][0]: return np.array(keys[0][1:], float)
+    for a, b in zip(keys, keys[1:]):
+        if tau <= b[0]:
+            k = ss((tau - a[0]) / (b[0] - a[0])); return lerp(np.array(a[1:], float), np.array(b[1:], float), k)
+    return np.array(keys[-1][1:], float)
+# story beats (seconds into the drama); the score reads these too
+SK = dict(play=1.2, enter=5.6, hide=7.6, lunge1=9.55, lunge2=12.2, feint=14.6, loom0=15.2, loom1=18.2, boo=18.7, turn=19.8,
+          gone=21.3, peek=22.3, loop=23.2, nestle=25.4, rest=26.6)
+NEST = np.array([690.0, 600.0])
+TRI_KEYS = [(0, 2400, 470), (5.0, 2400, 470), (5.6, 1500, 470), (7.6, 1200, 500), (8.3, 1200, 500), (9.3, 1060, 560), (9.52, 1104, 556), (9.74, 872, 586),
+            (9.95, 892, 584), (10.6, 1040, 540), (12.0, 1000, 365), (12.18, 1030, 342), (12.4, 835, 476), (12.6, 852, 461), (13.2, 1000, 365),
+            (13.9, 1120, 540), (14.55, 1060, 690), (14.72, 985, 672), (14.95, 1060, 690), (15.2, 1060, 690), (18.2, 934, 660),
+            (18.72, 934, 660), (18.9, 1060, 690), (19.8, 1066, 692), (20.3, 1088, 690), (21.4, 1700, 670)]
+TRI_SC = [(0, 1.0), (15.2, 1.0), (18.0, 1.5), (18.72, 1.5), (18.95, 1.0)]
+IMPULSE = [(9.74, -1), (12.4, -1), (14.72, -0.35), (18.7, 1.25)]      # along the line triangle -> nest; +1 = toward the triangle
+def _unit(v):
+    n = math.hypot(v[0], v[1]); return v / n if n > 1e-6 else np.array([1.0, 0.0])
+def _sim():
+    n = int(45 / DT); D = np.zeros((n, 3)); L = np.zeros((n, 3)); TR = np.zeros((n, 4))
+    d = np.array([CX, CY]); dv = np.zeros(2); l = np.array([1400.0, 610.0]); lv = np.zeros(2); ang = math.pi
+    prev = -1.0; dfin = None
+    for i in range(n):
+        tau = i * DT
+        tr = _key(tau, TRI_KEYS); sc = _key(tau, TRI_SC)[0]
+        u = _unit(tr - NEST)
+        hopd = hopl = 0.0
+        # ---- targets
+        th = 1.2 + 3.0 * max(tau - 1.3, 0) + 0.5 * math.sin(tau * 1.7)
+        dplay = np.array([790 + 70 * math.sin(tau * 1.3), 580 + 26 * math.sin(tau * 2.5)])
+        if tau < 1.2: dplay = lerp(np.array([CX, CY]), dplay, ss(tau / 1.2))
+        lplay = dplay + 118 * np.array([math.cos(th), 0.62 * math.sin(th)])
+        k7 = ss((tau - 4.7) / 0.9)
+        dplay = lerp(dplay, np.array([760.0, 590.0]), k7); lplay = lerp(lplay, np.array([905.0, 566.0]), k7)
+        if tau < 7.6:
+            dt_, lt = dplay, lplay
+            hopd = -16 * abs(math.sin(tau * math.pi * 1.9)) * (1 - k7) * ss((tau - 1.0) / 0.6)
+            hopl = -13 * abs(math.sin(tau * math.pi * 3.1 + 1)) * (1 - k7)
+        else:
+            gk = ss((tau - 7.6) / 0.6)
+            rad = 75 - 10 * ss((tau - 16.0) / 1.4) + 12 * ss((tau - 17.4) / 0.6)
+            guard = NEST + rad * u
+            if tau >= 20.3:
+                if dfin is None: dfin = guard.copy()
+                guard = dfin
+            dt_ = lerp(dplay, guard, gk)
+            hide = NEST - 16 * u
+            lt = lerp(lplay, hide, ss((tau - 7.6) / 0.25))
+            if dfin is not None and tau >= SK['peek']:
+                peek = dfin + np.array([64.0, -6.0])
+                lt = lerp(hide, peek, ss((tau - SK['peek']) / 0.8))
+                if tau >= SK['loop']:
+                    a0 = -0.094; a1 = math.atan2(17, -19) - 4 * math.pi
+                    kk = ss((tau - SK['loop']) / (SK['rest'] - SK['loop'])) ; kk = 0.5 * kk + 0.5 * clamp((tau - SK['loop']) / (SK['rest'] - SK['loop']))
+                    a = lerp(a0, a1, kk); r = lerp(64.5, 25.5, ss((tau - SK['nestle']) / (SK['rest'] - SK['nestle'])))
+                    lt = dfin + r * np.array([math.cos(a), math.sin(a)])
+                    hopl = -9 * abs(math.sin((tau - SK['loop']) * math.pi * 3.2)) * (1 - ss((tau - SK['nestle'] + 0.4) / 0.6))
+        # ---- tremble
+        trd = (ss((tau - 9.8) / 0.4) * 1.2 + ss((tau - 15.4) / 1.5) * 2.0) * (1 - ss((tau - 17.5) / 0.5))
+        trl = (ss((tau - 7.8) / 0.3) * 2.2 + ss((tau - 15.4) / 1.5) * 1.3) * (1 - ss((tau - 20.6) / 1.2))
+        # ---- springs
+        wd, zd = 16, 0.6
+        wl, zl = (21, 0.5) if tau < SK['peek'] else (9, 0.95) if tau < SK['loop'] else (34, 0.8)
+        for (imp_t, amt) in IMPULSE:
+            if prev < imp_t <= tau: dv += u * 480 * amt
+        prev = tau
+        dv += (wd * wd * (dt_ - d) - 2 * zd * wd * dv) * DT; d = d + dv * DT
+        lv += (wl * wl * (lt - l) - 2 * zl * wl * lv) * DT; l = l + lv * DT
+        rest = ss((tau - SK['rest']) / 1.5)
+        sway = rest * np.array([5 * math.sin(tau * 1.3), 0]); breath = 1 + 0.07 * rest * math.sin((tau - SK['rest']) * 2 * math.pi / 3.4)
+        jd = trd * np.array([math.sin(tau * 2 * math.pi * 17), math.sin(tau * 2 * math.pi * 23 + 1)])
+        jl = trl * np.array([math.sin(tau * 2 * math.pi * 19 + 2), math.sin(tau * 2 * math.pi * 15)])
+        rd = 16 * (1 + 0.5 * ss((tau - 17.4) / 0.6) * (1 - ss((tau - 20.6) / 1.4))) * breath
+        sag = 7 * ss((tau - 21.2) / 1.0) * (1 - ss((tau - SK['loop']) / 1.0))
+        D[i] = (*(d + jd + sway + (0, hopd + sag)), rd); L[i] = (*(l + jl + sway + (0, hopl)), 9.5 * breath)
+        # ---- triangle heading: at the nest until it loses its nerve, then away
+        if tau < 18.9: want = math.atan2(NEST[1] - tr[1], NEST[0] - tr[0]); rate = 10
+        elif tau < SK['turn']: want = math.atan2(NEST[1] - tr[1], NEST[0] - tr[0]) + 0.22 * math.sin((tau - 18.9) * 9); rate = 10
+        else: want = -0.05; rate = 5.5
+        dA = (want - ang + math.pi) % (2 * math.pi) - math.pi
+        ang += dA * min(1, rate * DT)
+        TR[i] = (*tr, ang, sc)
+    return D, L, TR
+SIM = _sim()
+def story(tau):
+    i = int(clamp(tau, 0, 44.9) / DT)
+    return SIM[0][i], SIM[1][i], SIM[2][i]
+CAM = 2.0; CAMC = (800.0, 520.0)
+def cam(p): return (CX + (p[0] - CAMC[0]) * CAM, CY + (p[1] - CAMC[1]) * CAM)
+YEL = (255, 214, 64); RED = (232, 62, 48)
+def draw_tri(c, x, y, ang, sc, a=1.0):
+    p = skia.Path(); Lh, Bh = 96 * sc, 52 * sc
+    p.moveTo(Lh, 0); p.lineTo(-Lh * 0.62, Bh); p.lineTo(-Lh * 0.62, -Bh); p.close()
+    c.save(); c.translate(x, y); c.rotate(math.degrees(ang))
+    c.drawPath(p, paint(RED, a, PathEffect=skia.CornerPathEffect.Make(5))); c.restore()
+S6_END = T['j1'] + 0.9
+def s6(c, t):
+    pa = 1 - ramp(t, T['j1'] + 0.15, T['j1'] + 0.85)
+    tau = t - ST0
+    D, L, TR = story(tau)
+    k = ramp(t, ST0 - 0.2, ST0 + 1.8)
+    z = lerp(R0 / 16, CAM, k); cc = (lerp(CX, CAMC[0], k), lerp(CY, CAMC[1], k))
+    pk = ramp(tau, SK['rest'] - 0.5, SK['rest'] + 4.5)          # slow push-in on the pair at rest
+    z = lerp(z, 2.5, pk); cc = (lerp(cc[0], 752, pk), lerp(cc[1], 606, pk))
+    c.translate(CX, CY); c.scale(z, z); c.translate(-cc[0], -cc[1])
+    draw_tri(c, TR[0], TR[1], TR[2], TR[3])
+    dot(c, L[0], L[1], L[2], rgb=YEL, a=pa)
+    dot(c, D[0], D[1], D[2] * (1 + 0.38 * TL.env(t) * (1 - k)), a=pa)
+
+# ---------------------------------------------------------------- S8 the last face: an afterimage on an empty screen
+LF0 = S6_END; SW2 = E['h4'] + 0.5; LF_FADE = E['k3'] + 2.2
+WARM = np.array([255, 238, 176.0]); GREYT = np.array([214, 214, 214.0]); INK = (20, 30, 150)
+FIXY = CY + 12
+def field_col(t):
+    b = bg(t)
+    if t < SW2:
+        k1 = ramp(t, LF0 - 0.5, LF0); k2 = ramp(t, LF0 + 0.1, LF0 + 1.2)
+        return lerp(b * (1 - k1), WARM, k2)
+    return lerp(GREYT, b, ramp(t, LF_FADE, LF_FADE + 1.6))
+def s8(c, t):
+    if t < SW2:
+        a = ramp(t, LF0 + 0.3, LF0 + 1.2)
+        for s in (-1, 1): c.drawCircle(CX + s * 190, CY - 110, 56, paint(INK, a))
+        p = skia.Path(); p.moveTo(CX - 210, CY + 130); p.quadTo(CX, CY + 320, CX + 210, CY + 130)
+        c.drawPath(p, paint(INK, a, Style=skia.Paint.kStroke_Style, StrokeWidth=38, StrokeCap=skia.Paint.kRound_Cap))
+    if t < SW2:
+        fa = ramp(t, LF0 + 0.2, LF0 + 0.9)
+        c.drawCircle(CX, FIXY, 12, paint((0, 0, 0), 0.85 * fa)); c.drawCircle(CX, FIXY, 8, paint(a=fa))
+
+# ---------------------------------------------------------------- S7 title, credits, PS
+TI0 = E['k3'] + 3.2
+TITLE = 'a f\u0131lm by you'
+def title_geom():
+    f = font(ITA, 190); w = f.measureText(TITLE); x0 = CX - w / 2 - 10; y = 600
+    xi = x0 + f.measureText('a f'); wi = f.measureText('\u0131')
+    # tittle sits above the dotless i, shifted right by the italic slant
+    gi = f.textToGlyphs('i'); bi = f.getBounds(gi)[0]
+    return f, x0, y, (x0 + 280, y - 130), (x0 + w + 26, y - 9)
+CRED = [('motion', 'you'), ('yellow', 'you'), ('colour', 'you'), ('shadow', 'you'), ('up', 'you'),
+        ('someone to care about', 'you'), ('the smile on an empty screen', 'you'), ('light', 'your screen'), ('thirty stills a second', 'the film')]
+TI_OUT = TI0 + 6.6; CR0 = TI0 + 7.8; CR_OUT = T['i1'] - 1.6
+PS_W = E['i1'] - 1.05; END0 = E['i2'] + 4.2
+def s7(c, t):
+    f, x0, y, pd, pl = title_geom()
+    D = (CX, FIXY); L = (W + 60.0, 820.0)
+    k = ramp(t, TI0, TI0 + 1.5)
+    ta = ramp(t, TI0 + 0.9, TI0 + 2.2) * (1 - ramp(t, TI_OUT, TI_OUT + 1.0))
+    text(c, TITLE, x0, y, f, a=ta, align='l')
+    back = ramp(t, TI_OUT + 0.2, TI_OUT + 1.4)            # dot returns to centre-top for credits / PS
+    home = (CX, 130)
+    dx = lerp(lerp(D[0], pd[0], k), home[0], back); dy = lerp(lerp(D[1], pd[1], k), home[1], back)
+    dy -= 60 * math.sin(math.pi * k) * (1 - back)
+    kl = ramp(t, TI0 + 0.35, TI0 + 1.9)
+    lx = lerp(L[0], pl[0], kl); ly = lerp(L[1], pl[1], kl) - 90 * math.sin(math.pi * kl)
+    la = 1 - ramp(t, TI_OUT, TI_OUT + 1.0)
+    dot(c, lx, ly, 13, rgb=YEL, a=la)
+    ps = ramp(t, T['i1'] - 0.9, T['i1'] - 0.2)
+    dx, dy = lerp(dx, CX, ps), lerp(dy, CY, ps)
+    dot(c, dx, dy, lerp(lerp(5, 15, k), speak_r(t), back), a=ramp(t, TI0, TI0 + 0.5))
+    # credits
+    fa = font(ROM, 36); fb = font(ITA, 54)
+    for i, (lab, who) in enumerate(CRED):
+        a = ramp(t, CR0 + i * 0.42, CR0 + i * 0.42 + 0.6) * (1 - ramp(t, CR_OUT, CR_OUT + 0.9))
+        yy = 268 + i * 72
+        if i >= 7: yy += 30
+        text(c, lab.upper(), CX - 6, yy, fa, a=a * 0.85, align='r', track=8)
+        for j in range(3): c.drawCircle(CX + 30 + j * 20, yy - 10, 2.2, paint(a=a * 0.55))
+        text(c, who, CX + 106, yy + 3, fb, a=a, align='l')
+    a = ramp(t, CR0 + 4.4, CR0 + 5.2) * (1 - ramp(t, CR_OUT, CR_OUT + 0.9))
+    text(c, 'photograph  Red tulips under blue sky, Aaron Burden (CC0)   ·   voice  Kokoro TTS   ·   everything else  code, written by Claude',
+         CX, 1030, font(ROM, 27), a=a * 0.62, track=1)
+    stamp(c, t, E['i2'] + 0.3, 'not noticing', who='also you', dur=3.2)
+
+SCENES = [(S0_END, 's0'), (S1_END, 's1'), (S2_END, 's2'), (S3_END, 's3'), (S4_END, 's4'), (S5_END, 's5'), (S6_END, 's6'), (TI0, 's8'), (1e9, 's7')]
+def frame(t):
+    arr = np.empty((H, W, 4), np.uint8)
+    b = bg(t) if t < LF0 - 0.5 else field_col(t)
+    arr[:, :, 0] = int(b[0]); arr[:, :, 1] = int(b[1]); arr[:, :, 2] = int(b[2]); arr[:, :, 3] = 255
+    if t >= PS_W:                                   # PS: left half shows the opening colour
+        k = ramp(t, PS_W, PS_W + 0.9)
+        arr[:, :int(CX * k), :3] = BG0.astype(np.uint8)
+    surf = skia.Surface(arr); c = surf.getCanvas()
+    name = next(n for (te, n) in SCENES if t < te)
+    if name == 's0': s0(c, t)
+    elif name == 's1': s1(arr, c, t)
+    elif name == 's2': s2(arr, c, t)
+    elif name == 's3': s3(arr, c, t)
+    elif name == 's4': s4(c, t)
+    elif name == 's5': s5(c, t)
+    elif name == 's6': s6(c, t)
+    elif name == 's8': s8(c, t)
+    else: s7(c, t)
+    surf.flushAndSubmit()
+    out = arr[:, :, :3]
+    if t < 1.2 or t > END0:
+        k = ramp(t, 0.2, 1.2) * (1 - ramp(t, END0, END0 + 1.6))
+        out = (out.astype(np.float32) * k).astype(np.uint8)
+    return out
